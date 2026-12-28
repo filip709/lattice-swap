@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAsentum, useWallet, ase1ToHex } from '@asentum/connect';
 import { POOL, TOKEN } from './config';
 
+// Testnet blocks can be slow; the library's one-minute default gives up too early.
+const WAIT_MS = 5 * 60_000;
+
 /** Reads pool and account state, and sends transactions one step at a time. */
 export function useDex() {
   const client = useAsentum();
@@ -39,8 +42,14 @@ export function useDex() {
   async function send(label, to, method, args = [], value = 0n) {
     setStatus({ text: `${label}: confirm in your wallet`, error: false, busy: true });
     const hash = await client.call(to, method, args, String(value));
-    setStatus({ text: `${label}: waiting for the block`, error: false, busy: true });
-    const receipt = await client.waitReceipt(hash);
+    setStatus({ text: `${label}: sent, waiting for a block. This can take a few minutes. (${hash})`, error: false, busy: true });
+    let receipt;
+    try {
+      receipt = await client.waitReceipt(hash, WAIT_MS);
+    } catch {
+      // Not a failure: the transaction is out and can still land.
+      throw new Error(`${label} is not confirmed yet. It may still go through, so check your balance before you try again. (${hash})`);
+    }
     if (!receipt.success) throw new Error(receipt.error || `${label} was reverted`);
   }
 
