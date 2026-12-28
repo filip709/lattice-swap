@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ConnectButton } from '@asentum/connect';
+import { useEffect, useState } from 'react';
+import { ConnectButton, toAse1 } from '@asentum/connect';
 import { BRAND, POOL, TOKEN } from './config';
 import { ASE, useTokens } from './tokens';
 import { formatAmount } from './amounts';
@@ -8,7 +8,8 @@ import Swap from './Swap';
 import Liquidity from './Liquidity';
 
 function Dex() {
-  const { tokens, addToken } = useTokens();
+  const { tokens, addToken, linkedToken, linkError } = useTokens();
+  const [copied, setCopied] = useState('');
   const [tab, setTab] = useState('Swap');
   const [pair, setPair] = useState([ASE.address, TOKEN]);
   const [poolToken, setPoolToken] = useState(TOKEN);
@@ -19,6 +20,26 @@ function Dex() {
   const { state, status, readError } = dex;
   const shown = watched.map((a) => tokens.find((t) => t.address === a)).filter(Boolean);
   const faucet = tokens.find((t) => t.faucet);
+
+  useEffect(() => {
+    if (!linkedToken) return;
+    setPair([ASE.address, linkedToken.address]);
+    setPoolToken(linkedToken.address);
+  }, [linkedToken]);
+
+  // The token a shared link should open with: the one being bought or pooled.
+  const sharing = tokens.find((t) => t.address === (tab === 'Liquidity' ? poolToken : pair[1] !== ASE.address ? pair[1] : pair[0]));
+
+  async function copyLink() {
+    const link = `${window.location.origin}${window.location.pathname}?token=${toAse1(sharing.address)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied('Link copied');
+    } catch {
+      setCopied(link);
+    }
+    setTimeout(() => setCopied(''), 4000);
+  }
 
   async function add(event) {
     event.preventDefault();
@@ -51,6 +72,7 @@ function Dex() {
         {shown.map((t) => state.pools[t.address] && (
           <p key={t.address}>Pool: {formatAmount(state.pools[t.address].reserveAse, 4)} ASE and {formatAmount(state.pools[t.address].reserveToken, 2, t.decimals)} {t.symbol}</p>
         ))}
+        {sharing && <button className="chip" onClick={copyLink}>Copy {sharing.symbol} swap link</button>}
         {faucet && (
           <button className="chip" disabled={status.busy} onClick={() => dex.run('Test tokens received', () => dex.send('Faucet', faucet.address, 'faucet'))}>
             Get 1000 {faucet.symbol}
@@ -60,7 +82,8 @@ function Dex() {
           <input aria-label="Token address" placeholder="Add a token by address (ase1…)" value={input} onChange={(e) => setInput(e.target.value)} />
           <button className="chip" disabled={!input.trim()}>Add</button>
         </form>
-        {addError && <p className="danger">{addError}</p>}
+        {(addError || linkError) && <p className="danger">{addError || linkError}</p>}
+        {copied && <p>{copied}</p>}
       </footer>
     </>
   );

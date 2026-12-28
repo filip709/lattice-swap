@@ -19,6 +19,14 @@ by git), prints its address and stops. Send that address some test ASE from the
 Asentum airdrop dashboard, then run it again. Afterwards connect your wallet on
 the site, press "Get 1000 TEST", and add the first liquidity.
 
+## Public site and swap links
+
+Every push to `main` builds and publishes the site to GitHub Pages
+(`.github/workflows/pages.yml`): https://filip709.github.io/lattice-swap/
+
+Add `?token=<address>` to open the site with that token selected, or use the
+"Copy swap link" button.
+
 ## Layout
 
 - `contracts/`: the token and pool contracts
