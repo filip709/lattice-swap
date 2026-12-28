@@ -1,7 +1,11 @@
 # Lattice
 
-A small swap dapp for the Asentum testnet: one pool between native ASE and a
-test token (`TEST`), constant product (x * y = k), 0.3% fee.
+A small swap dapp for the Asentum testnet. One contract holds a constant-product
+(x * y = k) pool between native ASE and each ARC-20 token, with a 0.3% fee.
+Token-to-token swaps go through ASE in one transaction.
+
+The site lists TEST, PLAY, NOVA and BET, and other tokens can be added by
+address. A pool opens with the first deposit, which also sets its price.
 
 ## Run it
 
@@ -24,17 +28,18 @@ the site, press "Get 1000 TEST", and add the first liquidity.
 
 ## Testnet deployment (chain 1423)
 
-- Token: `0xe7c13f7bf961537d1f47311c6ae1d53172f0bd47`
-- Pool: `0x2913b7501125eb6d65bf0960b08b8fea557dd54c`
+- TEST token: `0xe7c13f7bf961537d1f47311c6ae1d53172f0bd47`
+- Pool: `0x5066f3a589f836f73688887e93d844db018baeed`
 
 The site already points at these (`web/src/deployment.json`), so `npm run dev`
-works without deploying. Init, adding and removing liquidity, swaps in both
-directions, the faucet and a refused swap were run against them.
+works without deploying. Against this pool we ran adding and removing
+liquidity, buying, selling and a token-to-token swap with TEST and a throwaway
+token. PLAY, NOVA and BET were run only in the stand-in chain, using their
+on-chain source.
 
 ## Limits
 
-- Wallet signing from the site (browser extension or Telegram) has not been
-  tested; the testnet run signed with `@asentum/sdk`.
-- Anyone can call `init`, so check that the deploy script's `init` succeeded
-  before using a pool.
+- Fee-on-transfer tokens are refused. BET's tax applies to its bound exchanges,
+  which do not include this pool.
+- Anyone can list a token with any name. Check addresses.
 - No audit. Do not use with real funds.

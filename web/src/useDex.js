@@ -1,37 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAsentum, useWallet, ase1ToHex } from '@asentum/connect';
-import { POOL, TOKEN } from './config';
+import { POOL } from './config';
 
 // Testnet blocks can be slow; the library's one-minute default gives up too early.
 const WAIT_MS = 5 * 60_000;
 
-/** Reads pool and account state, and sends transactions one step at a time. */
-export function useDex() {
+/** Reads the watched pools and balances, and sends transactions one step at a time. */
+export function useDex(watched) {
   const client = useAsentum();
   const { address, connected, openConnect } = useWallet();
   const account = address ? (ase1ToHex(address) ?? address.toLowerCase()) : null;
-  const [state, setState] = useState(null);
+  const [state, setState] = useState({ ase: 0n, pools: {}, balances: {}, shares: {} });
   const [status, setStatus] = useState({ text: '', error: false, busy: false });
   const [readError, setReadError] = useState('');
+  const key = watched.filter((t) => t !== 'ASE').join(',');
 
   const refresh = useCallback(async () => {
     try {
-      const pool = await client.view(POOL, 'getPool', []);
-      const next = { reserveAse: BigInt(pool.reserveAse), reserveToken: BigInt(pool.reserveToken), totalShares: BigInt(pool.totalShares), ase: 0n, token: 0n, shares: 0n };
-      if (account) {
-        const [ase, token, shares] = await Promise.all([
-          client.balanceOf(account),
-          client.view(TOKEN, 'balanceOf', [account]),
-          client.view(POOL, 'sharesOf', [account]),
-        ]);
-        Object.assign(next, { ase: BigInt(ase), token: BigInt(token), shares: BigInt(shares) });
-      }
+      const next = { ase: 0n, pools: {}, balances: {}, shares: {} };
+      if (account) next.ase = BigInt(await client.balanceOf(account));
+      await Promise.all(
+        key.split(',').filter(Boolean).map(async (token) => {
+          const pool = await client.view(POOL, 'getPool', [token]);
+          next.pools[token] = { reserveAse: BigInt(pool.reserveAse), reserveToken: BigInt(pool.reserveToken), totalShares: BigInt(pool.totalShares) };
+          if (!account) return;
+          const [balance, shares] = await Promise.all([client.view(token, 'balanceOf', [account]), client.view(POOL, 'sharesOf', [token, account])]);
+          next.balances[token] = BigInt(balance);
+          next.shares[token] = BigInt(shares);
+        }),
+      );
       setState(next);
       setReadError('');
     } catch (err) {
       setReadError('Could not read the pool: ' + err.message);
     }
-  }, [client, account]);
+  }, [client, account, key]);
 
   useEffect(() => {
     refresh();
@@ -54,9 +57,9 @@ export function useDex() {
   }
 
   // Approves exactly what the next call needs, and only when it is short.
-  async function ensureAllowance(amount) {
-    const allowed = BigInt(await client.view(TOKEN, 'allowance', [account, POOL]));
-    if (allowed < amount) await send('Approve token', TOKEN, 'approve', [POOL, String(amount)]);
+  async function ensureAllowance(token, amount) {
+    const allowed = BigInt(await client.view(token, 'allowance', [account, POOL]));
+    if (allowed < amount) await send('Approve token', token, 'approve', [POOL, String(amount)]);
   }
 
   async function run(done, steps) {
@@ -70,5 +73,5 @@ export function useDex() {
     await refresh();
   }
 
-  return { client, connected, state, status, readError, run, send, ensureAllowance };
+  return { connected, state, status, readError, run, send, ensureAllowance };
 }

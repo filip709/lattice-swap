@@ -27,3 +27,7 @@ dd { margin: 0; color: var(--text); }
 footer { text-align: center; margin-top: 16px; }
 .brand { display: flex; align-items: center; gap: 12px; }
 .brand span { font-size: 13px; }
+select { font: inherit; font-weight: 700; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; cursor: pointer; }
+.pool-pick { margin: 0 4px 8px; }
+footer form { margin-top: 14px; }
+footer input { font-size: 14px; padding: 8px 12px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }

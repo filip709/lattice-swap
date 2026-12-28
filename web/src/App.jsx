@@ -1,15 +1,38 @@
 import { useState } from 'react';
 import { ConnectButton } from '@asentum/connect';
-import { BRAND, POOL, TOKEN, TOKEN_SYMBOL } from './config';
+import { BRAND, POOL, TOKEN } from './config';
+import { ASE, useTokens } from './tokens';
 import { formatAmount } from './amounts';
 import { useDex } from './useDex';
 import Swap from './Swap';
 import Liquidity from './Liquidity';
 
 function Dex() {
-  const dex = useDex();
+  const { tokens, addToken } = useTokens();
   const [tab, setTab] = useState('Swap');
+  const [pair, setPair] = useState([ASE.address, TOKEN]);
+  const [poolToken, setPoolToken] = useState(TOKEN);
+  const [input, setInput] = useState('');
+  const [addError, setAddError] = useState('');
+  const watched = tab === 'Swap' ? pair : [poolToken];
+  const dex = useDex(watched);
   const { state, status, readError } = dex;
+  const shown = watched.map((a) => tokens.find((t) => t.address === a)).filter(Boolean);
+  const faucet = tokens.find((t) => t.faucet);
+
+  async function add(event) {
+    event.preventDefault();
+    try {
+      const token = await addToken(input);
+      setInput('');
+      setAddError('');
+      setPoolToken(token.address);
+      setPair([ASE.address, token.address]);
+    } catch (err) {
+      setAddError(err.message);
+    }
+  }
+
   return (
     <>
       <section className="card">
@@ -18,14 +41,26 @@ function Dex() {
             <button key={name} className={name === tab ? 'tab on' : 'tab'} onClick={() => setTab(name)}>{name}</button>
           ))}
         </nav>
-        {tab === 'Swap' ? <Swap dex={dex} /> : <Liquidity dex={dex} />}
+        {tab === 'Swap'
+          ? <Swap dex={dex} options={[ASE, ...tokens]} pair={pair} setPair={setPair} />
+          : <Liquidity dex={dex} tokens={tokens} token={poolToken} setToken={setPoolToken} />}
+        {shown.some((t) => t.custom) && <p className="danger">You added this token by address. Anyone can create a token with any name, so check the address.</p>}
         <p role="status" className={status.error || readError ? 'danger' : 'muted'}>{status.text || readError}</p>
       </section>
       <footer className="muted">
-        {state && <p>Pool: {formatAmount(state.reserveAse, 2)} ASE and {formatAmount(state.reserveToken, 2)} {TOKEN_SYMBOL}</p>}
-        <button className="chip" disabled={status.busy} onClick={() => dex.run('Test tokens received', () => dex.send('Faucet', TOKEN, 'faucet'))}>
-          Get 1000 {TOKEN_SYMBOL}
-        </button>
+        {shown.map((t) => state.pools[t.address] && (
+          <p key={t.address}>Pool: {formatAmount(state.pools[t.address].reserveAse, 4)} ASE and {formatAmount(state.pools[t.address].reserveToken, 2, t.decimals)} {t.symbol}</p>
+        ))}
+        {faucet && (
+          <button className="chip" disabled={status.busy} onClick={() => dex.run('Test tokens received', () => dex.send('Faucet', faucet.address, 'faucet'))}>
+            Get 1000 {faucet.symbol}
+          </button>
+        )}
+        <form className="row" onSubmit={add}>
+          <input aria-label="Token address" placeholder="Add a token by address (ase1…)" value={input} onChange={(e) => setInput(e.target.value)} />
+          <button className="chip" disabled={!input.trim()}>Add</button>
+        </form>
+        {addError && <p className="danger">{addError}</p>}
       </footer>
     </>
   );

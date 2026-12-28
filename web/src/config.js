@@ -9,4 +9,11 @@ export const BRAND = {
 export const RPC = 'https://testnet.asentum.com';
 export const TOKEN = deployment.token;
 export const POOL = deployment.pool;
-export const TOKEN_SYMBOL = 'TEST';
+
+// The default token list. Anything else is added by address on the site.
+export const TOKENS = [
+  { address: deployment.token, symbol: 'TEST', decimals: 18, faucet: true },
+  { address: '0x2bda01c4e1d6d61652a1646734c9035fdd5d9783', symbol: 'PLAY', decimals: 18 },
+  { address: '0xbea7c12cba13eddd8e8ad77ff8f62fcf27736d20', symbol: 'NOVA', decimals: 18 },
+  { address: '0xb204604f7ce319891edde76feb662f6447135a57', symbol: 'BET', decimals: 18 },
+];

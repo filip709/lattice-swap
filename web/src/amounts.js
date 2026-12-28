@@ -1,16 +1,21 @@
-const UNIT = 10n ** 18n;
-
-/** "1.5" -> 1500000000000000000n, or null when it is not a valid amount. */
-export function parseAmount(text) {
-  const match = /^(\d*)(?:\.(\d{0,18}))?$/.exec(text.trim());
-  if (!match || (!match[1] && !match[2])) return null;
-  return BigInt(match[1] || '0') * UNIT + BigInt((match[2] || '').padEnd(18, '0'));
+/** "1.5" -> 1500000000000000000n (18 decimals), or null when it is not a valid amount. */
+export function parseAmount(text, decimals = 18) {
+  const match = /^(\d*)(?:\.(\d*))?$/.exec(text.trim());
+  if (!match || (!match[1] && !match[2]) || (match[2] || '').length > decimals) return null;
+  return BigInt(match[1] || '0') * 10n ** BigInt(decimals) + BigInt((match[2] || '').padEnd(decimals, '0') || '0');
 }
 
-export function formatAmount(wei, places = 6) {
-  const value = BigInt(wei);
-  const fraction = (value % UNIT).toString().padStart(18, '0').slice(0, places).replace(/0+$/, '');
-  return `${value / UNIT}${fraction ? '.' + fraction : ''}`;
+export function formatAmount(units, places = 6, decimals = 18) {
+  const value = BigInt(units);
+  const unit = 10n ** BigInt(decimals);
+  const fraction = decimals ? (value % unit).toString().padStart(decimals, '0').slice(0, places).replace(/0+$/, '') : '';
+  return `${value / unit}${fraction ? '.' + fraction : ''}`;
+}
+
+/** The same formula as the pool contract: constant product with a 0.3% fee. */
+export function amountOut(amountIn, reserveIn, reserveOut) {
+  const inWithFee = amountIn * 997n;
+  return (inWithFee * reserveOut) / (reserveIn * 1000n + inWithFee);
 }
 
 export const withSlippage = (value, bps) => (value * BigInt(10_000 - bps)) / 10_000n;

@@ -39,9 +39,13 @@ async function deploy(name) {
   return toHexAddress(contract.address);
 }
 
-const token = await deploy('token');
-await done('token init', await wallet.sendCall({ to: token, method: 'init', args: ['Test Token', 'TEST', String(1_000_000n * 10n ** 18n)] }));
+// Keep the existing test token, if any: only the pool is replaced.
+const saved = JSON.parse(readFileSync(file('web/src/deployment.json')));
+let token = saved.token && (await client.getContractSource(saved.token)) ? saved.token : null;
+if (!token) {
+  token = await deploy('token');
+  await done('token init', await wallet.sendCall({ to: token, method: 'init', args: ['Test Token', 'TEST', String(1_000_000n * 10n ** 18n)] }));
+}
 const pool = await deploy('pool');
-await done('pool init', await wallet.sendCall({ to: pool, method: 'init', args: [token] }));
 writeFileSync(file('web/src/deployment.json'), JSON.stringify({ token, pool }, null, 2) + '\n');
 console.log('Saved addresses. Add the first liquidity from the site.');
