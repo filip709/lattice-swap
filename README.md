@@ -19,6 +19,14 @@ by git), prints its address and stops. Send that address some test ASE from the
 Asentum airdrop dashboard, then run it again. Afterwards connect your wallet on
 the site, press "Get 1000 TEST", and add the first liquidity.
 
+## Other exchanges
+
+When one side of a swap is ASE, the site also asks AseDex and AuraSwap for a
+price and sends the swap wherever the wallet receives the most. Those swaps go
+straight from the wallet to the exchange, so they do not count on My lattice.
+Token-to-token swaps use Lattice pools only. Liquidity you add is always in
+Lattice.
+
 ## Public site and swap links
 
 Every push to `main` builds and publishes the site to GitHub Pages

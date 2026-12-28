@@ -57,9 +57,9 @@ export function useDex(watched) {
   }
 
   // Approves exactly what the next call needs, and only when it is short.
-  async function ensureAllowance(token, amount) {
-    const allowed = BigInt(await client.view(token, 'allowance', [account, POOL]));
-    if (allowed < amount) await send('Approve token', token, 'approve', [POOL, String(amount)]);
+  async function ensureAllowance(token, amount, spender = POOL) {
+    const allowed = BigInt(await client.view(token, 'allowance', [account, spender]));
+    if (allowed < amount) await send('Approve token', token, 'approve', [spender, String(amount)]);
   }
 
   async function run(done, steps) {

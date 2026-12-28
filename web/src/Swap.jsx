@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAsentum } from '@asentum/connect';
+import { NATIVE, useMarkets } from './external';
 import { POOL } from './config';
 import { ASE } from './tokens';
 import TokenSelect from './TokenSelect';
@@ -18,23 +20,74 @@ export default function Swap({ dex, options, pair, setPair }) {
   const hops = [];
   if (from !== ASE) hops.push({ pool: state.pools[from.address], into: 'token' });
   if (to !== ASE) hops.push({ pool: state.pools[to.address], into: 'ase' });
-  const loading = hops.some((h) => !h.pool);
-  const empty = !loading && hops.some((h) => !h.pool.reserveAse);
 
-  let quote = null;
-  let spot = null; // what the current price would give with fees only
-  if (amount && !loading && !empty) {
-    quote = spot = amount;
-    for (const { pool, into } of hops) {
-      const [rIn, rOut] = into === 'token' ? [pool.reserveToken, pool.reserveAse] : [pool.reserveAse, pool.reserveToken];
-      quote = amountOut(quote, rIn, rOut);
-      spot = (((spot * 997n) / 1000n) * rOut) / rIn;
+  // With ASE on one side, other exchanges are compared with the Lattice pool.
+  const client = useAsentum();
+  const token = from === ASE ? to : to === ASE ? from : null;
+  const markets = useMarkets(token?.address);
+  const [outside, setOutside] = useState({ key: null, quotes: [] });
+  const key = `${from.address}>${to.address}>${amount}>${markets.pools.length}`;
+
+  useEffect(() => {
+    if (!amount || !markets.pools.length) return;
+    let stale = false;
+    const tokenIn = from === ASE ? NATIVE : from.address;
+    // Price impact: compare with a trade a thousandth of the size.
+    const small = amount / 1000n;
+    const price = (m, value) => client.view(m.address, 'quote', [m.id, tokenIn, String(value)]).then(BigInt);
+    const one = async (m) => {
+      const [gross, tiny] = await Promise.all([price(m, amount), small ? price(m, small) : 0n]);
+      const spot = tiny * 1000n;
+      return { ...m, gross, impact: spot > gross ? Number(((spot - gross) * 10_000n) / spot) / 100 : null };
+    };
+    const ask = () =>
+      Promise.all(markets.pools.map((m) => one(m).catch(() => null))).then((quotes) => !stale && setOutside({ key, quotes: quotes.filter(Boolean) }));
+    const first = setTimeout(ask, 300);
+    const timer = setInterval(ask, 10_000);
+    return () => {
+      stale = true;
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [client, key]);
+
+  const waiting = hops.some((h) => !h.pool) || markets.loading || Boolean(amount && markets.pools.length && outside.key !== key);
+
+  // Every way to make this swap, with what actually reaches the wallet.
+  const routes = [];
+  if (amount && !waiting) {
+    if (hops.every((h) => h.pool.reserveAse)) {
+      let out = amount;
+      let spot = amount; // what the current price would give with fees only
+      for (const { pool, into } of hops) {
+        const [rIn, rOut] = into === 'token' ? [pool.reserveToken, pool.reserveAse] : [pool.reserveAse, pool.reserveToken];
+        out = amountOut(out, rIn, rOut);
+        spot = (((spot * 997n) / 1000n) * rOut) / rIn;
+      }
+      routes.push({ name: 'Lattice', out, gross: out, tax: 0n, value: out, impact: spot > 0n ? Number(((spot - out) * 10_000n) / spot) / 100 : null });
+    }
+    const fresh = markets.pools.length && outside.key === key ? outside.quotes : [];
+    for (const q of fresh) {
+      if (from === ASE) {
+        const out = (q.gross * (10_000n - markets.buyTax)) / 10_000n;
+        routes.push({ ...q, out, tax: 0n, value: out, impact: q.impact });
+      } else {
+        // A sell tax is charged on top of what is sold, so compare per token spent.
+        const tax = markets.sellTax ? (amount * markets.sellTax) / (10_000n - markets.sellTax) : 0n;
+        routes.push({ ...q, out: q.gross, tax, value: (q.gross * amount) / (amount + tax), impact: q.impact });
+      }
     }
   }
-  const impact = quote !== null && spot > 0n ? Number(((spot - quote) * 10_000n) / spot) / 100 : null;
+  const best = routes.filter((r) => r.out > 0n).sort((a, b) => (a.value > b.value ? -1 : a.value < b.value ? 1 : 0))[0] ?? null;
+  const quote = best?.out ?? null;
+  const impact = best?.impact ?? null;
+  const external = best && best.name !== 'Lattice';
+
   const minOut = quote === null ? null : withSlippage(quote, slippage);
-  const short = connected && amount !== null && amount > balance;
-  const label = !connected ? 'Connect wallet' : loading ? 'Loading pool…' : empty ? 'No liquidity yet' : !amount ? 'Enter an amount' : short ? `Not enough ${from.symbol}` : !quote ? 'Amount too small' : 'Swap';
+  const spend = amount === null ? null : amount + (best?.tax ?? 0n);
+  const short = connected && spend !== null && spend > balance;
+  const empty = !waiting && amount && !best;
+  const label = !connected ? 'Connect wallet' : !amount ? 'Enter an amount' : waiting ? 'Getting price…' : empty ? 'No liquidity for this pair' : short ? `Not enough ${from.symbol}` : 'Swap';
   const disabled = status.busy || (connected && label !== 'Swap');
 
   // Picking the token that is on the other side swaps the two around.
@@ -49,7 +102,12 @@ export default function Swap({ dex, options, pair, setPair }) {
   function swap() {
     dex.run('Swap complete', async () => {
       const args = [String(minOut), deadline()];
-      if (from === ASE) {
+      if (external) {
+        // These exchanges check the minimum before any token tax is taken.
+        const floor = String(withSlippage(best.gross, slippage));
+        if (from !== ASE) await dex.ensureAllowance(from.address, amount, best.address);
+        await dex.send('Swap', best.address, 'swapExactIn', [best.id, from === ASE ? NATIVE : from.address, String(amount), floor], from === ASE ? amount : 0n);
+      } else if (from === ASE) {
         await dex.send('Swap', POOL, 'swapAseForToken', [to.address, ...args], amount);
       } else {
         await dex.ensureAllowance(from.address, amount);
@@ -95,10 +153,12 @@ export default function Swap({ dex, options, pair, setPair }) {
         </dd></div>
         <div className="row"><dt>Minimum received</dt><dd>{minOut === null ? '–' : `${formatAmount(minOut, 6, to.decimals)} ${to.symbol}`}</dd></div>
         <div className="row"><dt>Price impact</dt><dd className={impact > 5 ? 'danger' : ''}>{impact === null ? '–' : `${impact.toFixed(2)}%`}</dd></div>
+        <div className="row"><dt>Exchange</dt><dd>{!best ? '–' : routes.length > 1 ? `${best.name}, best of ${routes.length}` : best.name}</dd></div>
         <div className="row"><dt>Route</dt><dd>{hops.length === 2 ? `${from.symbol} → ASE → ${to.symbol}` : 'Direct'}</dd></div>
-        <div className="row"><dt>Pool fee</dt><dd>{hops.length === 2 ? '0.3% twice' : '0.3%'}</dd></div>
+        {best?.tax > 0n && <div className="row"><dt>{from.symbol} sell tax, extra</dt><dd>{formatAmount(best.tax, 4, from.decimals)} {from.symbol}</dd></div>}
       </dl>
 
+      {external && <p className="muted small">This swap goes to {best.name}, so it will not light your lattice.</p>}
       <button className="primary" disabled={disabled} onClick={connected ? swap : () => dex.run('', async () => {})}>{label}</button>
     </>
   );
