@@ -59,7 +59,7 @@ for (const [key, name, symbol] of [['token', 'Test Token', 'TEST'], ['demo', 'De
   save();
 }
 next.pool = await ensure('pool', saved.pool, read('pool'));
-if (saved.pool && saved.pool !== next.pool) next.oldPool = saved.pool;
+if (saved.pool && saved.pool !== next.pool) next.oldPools = [...(saved.oldPools ?? []), saved.pool];
 save();
 next.badges = await ensure('badges', saved.badges, read('badges', { __POOL__: next.pool }));
 save();

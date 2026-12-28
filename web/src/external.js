@@ -3,7 +3,8 @@ import { useAsentum } from '@asentum/connect';
 
 // Other exchanges on the Asentum testnet. Both price with x*y=k, mark native ASE
 // with the same placeholder address and expose poolForPair, quote and swapExactIn.
-// Swaps go straight from the user's wallet to them, not through Lattice.
+// The Lattice pool forwards swaps to them (and lists the same two addresses), so
+// that they count on the grid. Prices are read from them directly.
 export const NATIVE = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 export const EXCHANGES = [
   { name: 'AseDex', address: '0xc3833b73eb30242289e533b3e97c4b72b97e24e9' },

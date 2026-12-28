@@ -22,8 +22,9 @@ the site, press "Get 1000 TEST", and add the first liquidity.
 ## Other exchanges
 
 When one side of a swap is ASE, the site also asks AseDex and AuraSwap for a
-price and sends the swap wherever the wallet receives the most. Those swaps go
-straight from the wallet to the exchange, so they do not count on My lattice.
+price and uses whichever leaves the wallet with the most. The Lattice pool
+forwards those swaps and passes everything on in the same transaction, so they
+count on My lattice. The two exchange addresses are fixed in the contract.
 Token-to-token swaps use Lattice pools only. Liquidity you add is always in
 Lattice.
 

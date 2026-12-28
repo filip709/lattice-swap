@@ -33,7 +33,7 @@ export function createChain() {
       },
       assert: (ok, why) => { if (!ok) throw new Error(why); },
       emit: () => {},
-      transfer: (to, amount) => payouts.push([to, amount]),
+      transfer: (to, amount) => payouts.push([to, BigInt(amount)]),
       E: (to, opts = {}) => new Proxy({}, {
         get: (_, m) => (...a) => invoke(address, to, m, a, opts.value || 0n, [...stack, address]),
       }),

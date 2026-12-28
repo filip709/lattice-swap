@@ -7,6 +7,9 @@ import TokenSelect from './TokenSelect';
 import { parseAmount, formatAmount, amountOut, withSlippage, deadline } from './amounts';
 
 const GAS_RESERVE = 10n ** 16n; // kept back by "Max" so fees can still be paid
+// A forwarded swap does far more work than a Lattice one (AseDex also fills
+// waiting limit orders), so ask the wallet for plenty of gas. It costs 1 wei each.
+const FORWARD_GAS = { gasLimit: 2_000_000 };
 
 export default function Swap({ dex, options, pair, setPair }) {
   const { state, status, connected } = dex;
@@ -103,10 +106,15 @@ export default function Swap({ dex, options, pair, setPair }) {
     dex.run('Swap complete', async () => {
       const args = [String(minOut), deadline()];
       if (external) {
-        // These exchanges check the minimum before any token tax is taken.
-        const floor = String(withSlippage(best.gross, slippage));
-        if (from !== ASE) await dex.ensureAllowance(from.address, amount, best.address);
-        await dex.send('Swap', best.address, 'swapExactIn', [best.id, from === ASE ? NATIVE : from.address, String(amount), floor], from === ASE ? amount : 0n);
+        // Lattice forwards these to the other exchange, so they count on the grid.
+        const [exchange, end] = [best.address, args[1]];
+        if (from === ASE) {
+          await dex.send('Swap', POOL, 'swapOnExchangeAseForToken', [exchange, to.address, args[0], end], amount, FORWARD_GAS);
+        } else {
+          const pullAmount = amount + best.tax;
+          await dex.ensureAllowance(from.address, pullAmount);
+          await dex.send('Swap', POOL, 'swapOnExchangeTokenForAse', [exchange, from.address, String(amount), String(pullAmount), args[0], end], 0n, FORWARD_GAS);
+        }
       } else if (from === ASE) {
         await dex.send('Swap', POOL, 'swapAseForToken', [to.address, ...args], amount);
       } else {
@@ -158,7 +166,6 @@ export default function Swap({ dex, options, pair, setPair }) {
         {best?.tax > 0n && <div className="row"><dt>{from.symbol} sell tax, extra</dt><dd>{formatAmount(best.tax, 4, from.decimals)} {from.symbol}</dd></div>}
       </dl>
 
-      {external && <p className="muted small">This swap goes to {best.name}, so it will not light your lattice.</p>}
       <button className="primary" disabled={disabled} onClick={connected ? swap : () => dex.run('', async () => {})}>{label}</button>
     </>
   );

@@ -42,9 +42,9 @@ export function useDex(watched) {
     return () => clearInterval(timer);
   }, [refresh]);
 
-  async function send(label, to, method, args = [], value = 0n) {
+  async function send(label, to, method, args = [], value = 0n, options) {
     setStatus({ text: `${label}: confirm in your wallet`, error: false, busy: true });
-    const hash = await client.call(to, method, args, String(value));
+    const hash = await client.call(to, method, args, String(value), options);
     setStatus({ text: `${label}: sent, waiting for a block. This can take a few minutes. (${hash})`, error: false, busy: true });
     let receipt;
     try {

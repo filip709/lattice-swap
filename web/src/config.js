@@ -10,8 +10,8 @@ export const RPC = 'https://testnet.asentum.com';
 export const TOKEN = deployment.token;
 export const POOL = deployment.pool;
 export const BADGES = deployment.badges;
-// The pool before this one. Liquidity left there can still be withdrawn.
-export const OLD_POOL = deployment.oldPool;
+// Earlier pools. Liquidity left there can still be withdrawn.
+export const OLD_POOLS = deployment.oldPools ?? [];
 
 // The default token list. Anything else is added by address on the site.
 export const TOKENS = [

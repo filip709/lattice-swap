@@ -11,6 +11,14 @@ const FEE_NUM = 997n;
 const FEE_DEN = 1000n;
 const MINIMUM_SHARES = 1000n; // locked forever, so a pool can never be fully emptied
 
+// Other exchanges this contract may forward a swap to, so that it counts on the
+// wallet's grid. Fixed here: nobody can add one.
+const NATIVE = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'; // their name for ASE
+const EXCHANGES = [
+  '0xc3833b73eb30242289e533b3e97c4b72b97e24e9', // AseDex
+  '0x63f640a9b98b6f28e06cb5cc0fce5d72b6c0eabd', // AuraSwap
+];
+
 function uint(value) {
   assert(typeof value === 'string' && /^[0-9]{1,60}$/.test(value), 'bad amount');
   return BigInt(value);
@@ -60,6 +68,20 @@ function pull(token, amount) {
 }
 function push(token, amount) {
   assert(E(token).transfer(msg.sender, String(amount)) !== false, 'token transfer failed');
+}
+
+// The ASE pool of this token on one of the exchanges. Looked up here, so a
+// caller cannot point a swap at some other pair.
+function marketFor(exchange, token) {
+  const x = addr(exchange);
+  assert(EXCHANGES.includes(x), 'unknown exchange');
+  assert(token !== NATIVE, 'bad address');
+  const id = E(x).poolForPair(NATIVE, token);
+  assert(id, 'no such market');
+  return { x, id: String(id) };
+}
+function held(token) {
+  return BigInt(E(token).balanceOf(msg.contractAddress));
 }
 
 const DAY_MS = 86400000n;
@@ -250,6 +272,49 @@ function recordLiquidity(token, sharesLeft) {
     push(b, out);
     recordSwap([a, b], false, true);
     emit('Swap', { trader: msg.sender, tokenIn: a, tokenOut: b, amountIn: String(value), amountOut: String(out) });
+    return String(out);
+  },
+
+  // The same two swaps on another exchange. This contract trades for the caller
+  // and passes everything on in the same transaction, so the pools here are
+  // never touched. minOut is what the caller must end up receiving.
+  swapOnExchangeAseForToken(exchange, token, minOut, deadline) {
+    checkDeadline(deadline);
+    const t = addr(token);
+    assert(msg.value > 0n, 'send ASE');
+    const market = marketFor(exchange, t);
+    const before = held(t);
+    E(market.x, { value: msg.value }).swapExactIn(market.id, NATIVE, String(msg.value), '0');
+    const out = held(t) - before; // what arrived, after any tax the token takes
+    assert(out > 0n && out >= uint(minOut), 'price moved');
+    push(t, out);
+    recordSwap([t], false, false);
+    emit('Swap', { trader: msg.sender, exchange: market.x, tokenIn: 'ASE', tokenOut: t, amountIn: String(msg.value), amountOut: String(out) });
+    return String(out);
+  },
+
+  // amountIn is sold. A token that taxes sales takes extra on top, so the caller
+  // approves and names pullAmount; whatever is not used goes straight back.
+  swapOnExchangeTokenForAse(exchange, token, amountIn, pullAmount, minOut, deadline) {
+    noValue();
+    checkDeadline(deadline);
+    const t = addr(token);
+    const value = uint(amountIn);
+    const most = uint(pullAmount);
+    assert(value > 0n && most >= value, 'bad amount');
+    const market = marketFor(exchange, t);
+    const before = held(t);
+    pull(t, most);
+    E(t).approve(market.x, String(value));
+    const out = BigInt(E(market.x).swapExactIn(market.id, t, String(value), '0'));
+    E(t).approve(market.x, '0');
+    const left = held(t) - before;
+    assert(left >= 0n, 'pull amount too small');
+    if (left > 0n) push(t, left);
+    assert(out > 0n && out >= uint(minOut), 'price moved');
+    transfer(msg.sender, out);
+    recordSwap([t], true, false);
+    emit('Swap', { trader: msg.sender, exchange: market.x, tokenIn: t, tokenOut: 'ASE', amountIn: String(value), amountOut: String(out) });
     return String(out);
   },
 
