@@ -46,8 +46,10 @@ export function createChain() {
   }
 
   return {
-    deploy(address, file) {
-      contracts.set(address, { source: readFileSync(file, 'utf8'), store: new Map() });
+    deploy(address, file, replace = {}) {
+      let source = readFileSync(file, 'utf8');
+      for (const [from, to] of Object.entries(replace)) source = source.replace(from, to);
+      contracts.set(address, { source, store: new Map() });
       return address;
     },
     fund: (a, amount) => balances.set(a, bal(a) + amount),

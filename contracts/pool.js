@@ -3,6 +3,10 @@
 // Token-to-token swaps go through ASE. Each hop keeps 0.3% for that pool's
 // liquidity providers. Amounts are decimal strings in base units; deadlines are
 // Unix milliseconds.
+//
+// The pool also records each wallet's progress for the personal grid. It counts
+// what a wallet has done (kinds of swap, different tokens, days, weeks, time in
+// a pool), never how much.
 const FEE_NUM = 997n;
 const FEE_DEN = 1000n;
 const MINIMUM_SHARES = 1000n; // locked forever, so a pool can never be fully emptied
@@ -58,6 +62,85 @@ function push(token, amount) {
   assert(E(token).transfer(msg.sender, String(amount)) !== false, 'token transfer failed');
 }
 
+const DAY_MS = 86400000n;
+function today() {
+  return Number(chain.blockTimestamp / DAY_MS);
+}
+function weekOf(day) {
+  return Math.floor((day + 3) / 7); // weeks start on Monday (UTC)
+}
+function load(user) {
+  const saved = storage.get('stats:' + user);
+  if (saved) return JSON.parse(saved);
+  return {
+    sold: false, routed: false, swapDays: 0, lastSwapDay: -1, tokens: [],
+    pools: [], open: {}, bestMs: '0',
+    weeks: 0, week: -1, streak: 0, skips: 0, weekTokens: [], weekRouted: false, weekLiquidity: false,
+  };
+}
+function save(user, stats) {
+  storage.set('stats:' + user, JSON.stringify(stats));
+}
+// Lists only need to be as long as the highest goal that counts them.
+function remember(list, value, max) {
+  if (list.length < max && !list.includes(value)) list.push(value);
+}
+// Counts the week. A streak survives one missed week by spending a saved skip,
+// which is earned back every fourth week of the streak.
+function active(stats) {
+  const week = weekOf(today());
+  if (week === stats.week) return;
+  const gap = week - stats.week;
+  if (stats.week >= 0 && (gap === 1 || (gap === 2 && stats.skips > 0))) {
+    stats.streak += 1;
+    if (gap === 2) stats.skips -= 1;
+    else if (stats.streak % 4 === 0) stats.skips = 1;
+  } else {
+    stats.streak = 1;
+    stats.skips = 1;
+  }
+  stats.weeks += 1;
+  stats.week = week;
+  stats.weekTokens = [];
+  stats.weekRouted = false;
+  stats.weekLiquidity = false;
+}
+function recordSwap(tokens, sold, routed) {
+  const stats = load(msg.sender);
+  active(stats);
+  const day = today();
+  if (day !== stats.lastSwapDay) {
+    stats.swapDays += 1;
+    stats.lastSwapDay = day;
+  }
+  if (sold) stats.sold = true;
+  if (routed) {
+    stats.routed = true;
+    stats.weekRouted = true;
+  }
+  for (const t of tokens) {
+    remember(stats.tokens, t, 5);
+    remember(stats.weekTokens, t, 2);
+  }
+  save(msg.sender, stats);
+}
+// "Held" runs from the deposit that opened a position until it is emptied.
+function recordLiquidity(token, sharesLeft) {
+  const stats = load(msg.sender);
+  active(stats);
+  stats.weekLiquidity = true;
+  remember(stats.pools, token, 2);
+  const since = stats.open[token];
+  if (sharesLeft > 0n) {
+    if (!since) stats.open[token] = String(chain.blockTimestamp);
+  } else if (since) {
+    const held = chain.blockTimestamp - BigInt(since);
+    if (held > BigInt(stats.bestMs)) stats.bestMs = String(held);
+    delete stats.open[token];
+  }
+  save(msg.sender, stats);
+}
+
 ({
   // Send ASE as value. The matching token amount is pulled from the caller
   // (approve first) and may not exceed maxTokens. The first deposit for a
@@ -92,6 +175,7 @@ function push(token, amount) {
     storage.set(key, read(key) + shares);
     setReserves(t, pool.ase + aseIn, pool.tokens + tokenIn);
     pull(t, tokenIn);
+    recordLiquidity(t, read(key));
     emit('AddLiquidity', { token: t, provider: msg.sender, ase: String(aseIn), tokens: String(tokenIn), shares: String(shares) });
     return String(shares);
   },
@@ -114,6 +198,7 @@ function push(token, amount) {
     setReserves(t, pool.ase - aseOut, pool.tokens - tokenOut);
     push(t, tokenOut);
     transfer(msg.sender, aseOut);
+    recordLiquidity(t, owned - amount);
     emit('RemoveLiquidity', { token: t, provider: msg.sender, ase: String(aseOut), tokens: String(tokenOut), shares: String(amount) });
   },
 
@@ -125,6 +210,7 @@ function push(token, amount) {
     assert(out > 0n && out >= uint(minOut), 'price moved');
     setReserves(t, pool.ase + msg.value, pool.tokens - out);
     push(t, out);
+    recordSwap([t], false, false);
     emit('Swap', { trader: msg.sender, tokenIn: 'ASE', tokenOut: t, amountIn: String(msg.value), amountOut: String(out) });
     return String(out);
   },
@@ -140,6 +226,7 @@ function push(token, amount) {
     setReserves(t, pool.ase - out, pool.tokens + value);
     pull(t, value);
     transfer(msg.sender, out);
+    recordSwap([t], true, false);
     emit('Swap', { trader: msg.sender, tokenIn: t, tokenOut: 'ASE', amountIn: String(value), amountOut: String(out) });
     return String(out);
   },
@@ -161,8 +248,40 @@ function push(token, amount) {
     setReserves(b, second.ase + ase, second.tokens - out);
     pull(a, value);
     push(b, out);
+    recordSwap([a, b], false, true);
     emit('Swap', { trader: msg.sender, tokenIn: a, tokenOut: b, amountIn: String(value), amountOut: String(out) });
     return String(out);
+  },
+
+  // The 16 nodes of a wallet's grid, row by row, plus this week's quests.
+  progress(owner) {
+    const user = addr(owner);
+    const stats = load(user);
+    let held = BigInt(stats.bestMs);
+    for (const since of Object.values(stats.open)) {
+      const open = chain.blockTimestamp - BigInt(since);
+      if (open > held) held = open;
+    }
+    const heldDays = Number(held / DAY_MS);
+    const n = stats.tokens.length;
+    const gap = weekOf(today()) - stats.week;
+    const current = gap === 0;
+    const alive = stats.week >= 0 && (gap <= 1 || (gap === 2 && stats.skips > 0));
+    return {
+      nodes: [
+        stats.swapDays >= 1, stats.sold, stats.routed, stats.swapDays >= 2,
+        n >= 2, n >= 3, n >= 4, n >= 5,
+        stats.pools.length >= 1, heldDays >= 7, heldDays >= 30, stats.pools.length >= 2,
+        stats.weeks >= 2, stats.weeks >= 4, stats.weeks >= 8, stats.weeks >= 12,
+      ],
+      streak: alive ? stats.streak : 0,
+      skips: alive ? stats.skips : 0,
+      quests: [
+        current && stats.weekTokens.length >= 2,
+        current && stats.weekRouted,
+        (current && stats.weekLiquidity) || Object.keys(stats.open).length > 0,
+      ],
+    };
   },
 
   getPool(token) {

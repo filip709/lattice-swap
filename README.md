@@ -4,8 +4,8 @@ A small swap dapp for the Asentum testnet. One contract holds a constant-product
 (x * y = k) pool between native ASE and each ARC-20 token, with a 0.3% fee.
 Token-to-token swaps go through ASE in one transaction.
 
-The site lists TEST, PLAY, NOVA and BET, and other tokens can be added by
-address. A pool opens with the first deposit, which also sets its price.
+The site lists TEST, DEMO, PLAY, NOVA and BET, and other tokens can be added by
+address. TEST and DEMO have a public faucet. A pool opens with the first deposit, which also sets its price.
 
 ## Run it
 
@@ -18,6 +18,56 @@ The first `npm run deploy` creates a deployer key in `.deployer.json` (ignored
 by git), prints its address and stops. Send that address some test ASE from the
 Asentum airdrop dashboard, then run it again. Afterwards connect your wallet on
 the site, press "Get 1000 TEST", and add the first liquidity.
+
+## Public site and swap links
+
+Every push to `main` builds and publishes the site to GitHub Pages
+(`.github/workflows/pages.yml`): https://filip709.github.io/lattice-swap/
+
+Add `?token=<address>` to open the site with that token selected, or use the
+"Copy swap link" button.
+
+## Layout
+
+- `contracts/`: the token and pool contracts
+- `test/`: tests and the stand-in chain
+- `scripts/deploy.mjs`: testnet deployment
+- `web/`: the site. Name and colours are in `web/src/config.js`.
+
+## My lattice and badges
+
+The pool records what each wallet has done, and the "My lattice" tab draws it as
+a 4x4 grid: first steps, different tokens traded (2 to 5), liquidity, and weeks
+active. Finishing a row, or all 16 nodes, lets the wallet claim a badge NFT
+(`contracts/badges.js`). One per wallet, and it cannot be moved. Nothing counts
+amounts.
+
+- Days and weeks are UTC; weeks start on Monday.
+- A streak survives one missed week by spending a saved skip, which comes back
+  every fourth week of the streak.
+- "Keep N days" runs from the deposit that opened a position until it is emptied.
+- Anyone can create a token and a pool, so the token goals can be gamed. The
+  badges are for status only.
+- Weekly quests are shown on the site and are not rewarded.
+
+## Testnet deployment (chain 1423)
+
+- TEST token: `0xe7c13f7bf961537d1f47311c6ae1d53172f0bd47`
+- DEMO token: `0x3cedff85712e419ce95f580ebce0381c8cb4098a`
+- Pool: `0x725b34820e7c34e9f90ac50b8de1bc9023f531a5`
+- Badges: `0xab443f07146ec77fba42eff6aee91f157027063b`
+
+The site already points at these (`web/src/deployment.json`). Liquidity, buying,
+selling, a token-to-token swap and the grid were run against them. A successful
+claim was run with the same badge code against a stand-in pool, because no
+wallet can finish a row on day one. PLAY, NOVA and BET were run only in the
+simulation.
+
+## Limits
+
+- Fee-on-transfer tokens are refused.
+- Anyone can list a token with any name. Check addresses.
+- No audit. Do not use with real funds.
 
 ## Public site and swap links
 

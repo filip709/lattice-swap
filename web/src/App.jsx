@@ -1,25 +1,28 @@
 import { useEffect, useState } from 'react';
-import { ConnectButton, toAse1 } from '@asentum/connect';
+import { ConnectButton, toAse1, ase1ToHex } from '@asentum/connect';
 import { BRAND, POOL, TOKEN } from './config';
 import { ASE, useTokens } from './tokens';
 import { formatAmount } from './amounts';
 import { useDex } from './useDex';
 import Swap from './Swap';
 import Liquidity from './Liquidity';
+import Grid from './Grid';
+import OldPool from './OldPool';
 
 function Dex() {
   const { tokens, addToken, linkedToken, linkError } = useTokens();
   const [copied, setCopied] = useState('');
-  const [tab, setTab] = useState('Swap');
+  // ?lattice=ase1… opens someone's grid, read only.
+  const [viewing] = useState(() => ase1ToHex(new URLSearchParams(window.location.search).get('lattice') ?? ''));
+  const [tab, setTab] = useState(viewing ? 'My lattice' : 'Swap');
   const [pair, setPair] = useState([ASE.address, TOKEN]);
   const [poolToken, setPoolToken] = useState(TOKEN);
   const [input, setInput] = useState('');
   const [addError, setAddError] = useState('');
-  const watched = tab === 'Swap' ? pair : [poolToken];
+  const watched = tab === 'Swap' ? pair : tab === 'Liquidity' ? [poolToken] : [];
   const dex = useDex(watched);
   const { state, status, readError } = dex;
   const shown = watched.map((a) => tokens.find((t) => t.address === a)).filter(Boolean);
-  const faucet = tokens.find((t) => t.faucet);
 
   useEffect(() => {
     if (!linkedToken) return;
@@ -58,13 +61,18 @@ function Dex() {
     <>
       <section className="card">
         <nav>
-          {['Swap', 'Liquidity'].map((name) => (
+          {['Swap', 'Liquidity', 'My lattice'].map((name) => (
             <button key={name} className={name === tab ? 'tab on' : 'tab'} onClick={() => setTab(name)}>{name}</button>
           ))}
         </nav>
-        {tab === 'Swap'
-          ? <Swap dex={dex} options={[ASE, ...tokens]} pair={pair} setPair={setPair} />
-          : <Liquidity dex={dex} tokens={tokens} token={poolToken} setToken={setPoolToken} />}
+        {tab === 'Swap' && <Swap dex={dex} options={[ASE, ...tokens]} pair={pair} setPair={setPair} />}
+        {tab === 'Liquidity' && (
+          <>
+            <Liquidity dex={dex} tokens={tokens} token={poolToken} setToken={setPoolToken} />
+            <OldPool dex={dex} tokens={tokens} />
+          </>
+        )}
+        {tab === 'My lattice' && <Grid dex={dex} viewing={viewing} />}
         {shown.some((t) => t.custom) && <p className="danger">You added this token by address. Anyone can create a token with any name, so check the address.</p>}
         <p role="status" className={status.error || readError ? 'danger' : 'muted'}>{status.text || readError}</p>
       </section>
@@ -72,12 +80,12 @@ function Dex() {
         {shown.map((t) => state.pools[t.address] && (
           <p key={t.address}>Pool: {formatAmount(state.pools[t.address].reserveAse, 4)} ASE and {formatAmount(state.pools[t.address].reserveToken, 2, t.decimals)} {t.symbol}</p>
         ))}
-        {sharing && <button className="chip" onClick={copyLink}>Copy {sharing.symbol} swap link</button>}
-        {faucet && (
-          <button className="chip" disabled={status.busy} onClick={() => dex.run('Test tokens received', () => dex.send('Faucet', faucet.address, 'faucet'))}>
-            Get 1000 {faucet.symbol}
+        {tab !== 'My lattice' && sharing && <button className="chip" onClick={copyLink}>Copy {sharing.symbol} swap link</button>}
+        {tokens.filter((t) => t.faucet).map((t) => (
+          <button key={t.address} className="chip" disabled={status.busy} onClick={() => dex.run('Test tokens received', () => dex.send('Faucet', t.address, 'faucet'))}>
+            Get 1000 {t.symbol}
           </button>
-        )}
+        ))}
         <form className="row" onSubmit={add}>
           <input aria-label="Token address" placeholder="Add a token by address (ase1…)" value={input} onChange={(e) => setInput(e.target.value)} />
           <button className="chip" disabled={!input.trim()}>Add</button>

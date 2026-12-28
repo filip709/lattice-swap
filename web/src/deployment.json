@@ -1,4 +1,7 @@
 {
   "token": "0xe7c13f7bf961537d1f47311c6ae1d53172f0bd47",
-  "pool": "0x5066f3a589f836f73688887e93d844db018baeed"
+  "pool": "0x725b34820e7c34e9f90ac50b8de1bc9023f531a5",
+  "demo": "0x3cedff85712e419ce95f580ebce0381c8cb4098a",
+  "oldPool": "0x5066f3a589f836f73688887e93d844db018baeed",
+  "badges": "0xab443f07146ec77fba42eff6aee91f157027063b"
 }

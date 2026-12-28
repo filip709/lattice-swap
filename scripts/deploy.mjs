@@ -32,20 +32,35 @@ async function done(label, tx) {
   console.log(`${label}: ok`);
 }
 
-async function deploy(name) {
-  const contract = await wallet.deploy(readFileSync(file(`contracts/${name}.js`), 'utf8'));
+const read = (name, replace = {}) =>
+  Object.entries(replace).reduce((source, [from, to]) => source.replace(from, to), readFileSync(file(`contracts/${name}.js`), 'utf8'));
+
+async function deploy(name, source) {
+  const contract = await wallet.deploy(source);
   await contract.waitForDeploy(TIMEOUT);
   console.log(`${name} deployed at ${contract.address}`);
   return toHexAddress(contract.address);
 }
 
-// Keep the existing test token, if any: only the pool is replaced.
-const saved = JSON.parse(readFileSync(file('web/src/deployment.json')));
-let token = saved.token && (await client.getContractSource(saved.token)) ? saved.token : null;
-if (!token) {
-  token = await deploy('token');
-  await done('token init', await wallet.sendCall({ to: token, method: 'init', args: ['Test Token', 'TEST', String(1_000_000n * 10n ** 18n)] }));
+// Anything already deployed from the same source is kept, so this can be re-run.
+async function ensure(name, address, source) {
+  if (address && (await client.getContractSource(address)) === source) return address;
+  return deploy(name, source);
 }
-const pool = await deploy('pool');
-writeFileSync(file('web/src/deployment.json'), JSON.stringify({ token, pool }, null, 2) + '\n');
-console.log('Saved addresses. Add the first liquidity from the site.');
+
+const saved = JSON.parse(readFileSync(file('web/src/deployment.json')));
+const next = { ...saved };
+const save = () => writeFileSync(file('web/src/deployment.json'), JSON.stringify(next, null, 2) + '\n');
+
+for (const [key, name, symbol] of [['token', 'Test Token', 'TEST'], ['demo', 'Demo Token', 'DEMO']]) {
+  if (saved[key] && (await client.getContractSource(saved[key]))) continue;
+  next[key] = await deploy(symbol, read('token'));
+  await done(`${symbol} init`, await wallet.sendCall({ to: next[key], method: 'init', args: [name, symbol, String(1_000_000n * 10n ** 18n)] }));
+  save();
+}
+next.pool = await ensure('pool', saved.pool, read('pool'));
+if (saved.pool && saved.pool !== next.pool) next.oldPool = saved.pool;
+save();
+next.badges = await ensure('badges', saved.badges, read('badges', { __POOL__: next.pool }));
+save();
+console.log('Saved addresses. Add liquidity from the site.');
