@@ -56,10 +56,19 @@ export function useDex(watched) {
     const failed = (title, message, hash = '') => Object.assign(new Error(message), { title, hash });
     waiting('Confirm in your wallet.');
     let hash;
-    try {
-      hash = await client.call(to, method, args, String(value), options);
-    } catch (err) {
-      throw failed(`${label} was not sent`, err.message);
+    for (let attempt = 1; !hash; attempt++) {
+      try {
+        hash = await client.call(to, method, args, String(value), options);
+      } catch (err) {
+        // The wallet reads from the testnet before it sends. When such a read
+        // fails nothing has gone out, so it is safe to ask again. A failed
+        // POST is not repeated: the transaction may have arrived.
+        const unanswered = /RPC GET \S+ failed: 50[234]/.test(err.message);
+        if (!unanswered) throw failed(`${label} was not sent`, err.message);
+        if (attempt === 3) throw failed(`${label} was not sent`, 'The testnet server is not answering. Nothing was sent, so try again in a minute.');
+        waiting('The testnet server did not answer, trying again. Your wallet may ask you once more.');
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
     }
     waiting('Sent. Waiting for a block, which can take a few minutes.', hash);
     let receipt;
