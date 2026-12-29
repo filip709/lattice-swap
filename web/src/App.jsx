@@ -7,6 +7,7 @@ import { useDex } from './useDex';
 import Swap from './Swap';
 import Liquidity from './Liquidity';
 import Grid from './Grid';
+import Community from './Community';
 import OldPool from './OldPool';
 
 function Dex() {
@@ -14,9 +15,10 @@ function Dex() {
   const [copied, setCopied] = useState('');
   // ?lattice=ase1… opens someone's grid, read only.
   const [viewing] = useState(() => ase1ToHex(new URLSearchParams(window.location.search).get('lattice') ?? ''));
-  const [tab, setTab] = useState(viewing ? 'My lattice' : 'Swap');
+  const [tab, setTab] = useState(() => (viewing ? 'My lattice' : new URLSearchParams(window.location.search).get('tab') === 'community' ? 'Community' : 'Swap'));
   const [pair, setPair] = useState([ASE.address, TOKEN]);
   const [poolToken, setPoolToken] = useState(TOKEN);
+  const [crowdToken, setCrowdToken] = useState(TOKEN);
   const [input, setInput] = useState('');
   const [addError, setAddError] = useState('');
   const watched = tab === 'Swap' ? pair : tab === 'Liquidity' ? [poolToken] : [];
@@ -28,6 +30,7 @@ function Dex() {
     if (!linkedToken) return;
     setPair([ASE.address, linkedToken.address]);
     setPoolToken(linkedToken.address);
+    setCrowdToken(linkedToken.address);
   }, [linkedToken]);
 
   // The token a shared link should open with: the one being bought or pooled.
@@ -61,7 +64,7 @@ function Dex() {
     <>
       <section className="card">
         <nav>
-          {['Swap', 'Liquidity', 'My lattice'].map((name) => (
+          {['Swap', 'Liquidity', 'My lattice', 'Community'].map((name) => (
             <button key={name} className={name === tab ? 'tab on' : 'tab'} onClick={() => setTab(name)}>{name}</button>
           ))}
         </nav>
@@ -73,6 +76,7 @@ function Dex() {
           </>
         )}
         {tab === 'My lattice' && <Grid dex={dex} viewing={viewing} />}
+        {tab === 'Community' && <Community dex={dex} tokens={tokens} token={crowdToken} setToken={setCrowdToken} />}
         {shown.some((t) => t.custom) && <p className="danger">You added this token by address. Anyone can create a token with any name, so check the address.</p>}
         <p role="status" className={status.error || readError ? 'danger' : 'muted'}>{status.text || readError}</p>
       </section>
@@ -80,7 +84,7 @@ function Dex() {
         {shown.map((t) => state.pools[t.address] && (
           <p key={t.address}>Pool: {formatAmount(state.pools[t.address].reserveAse, 4)} ASE and {formatAmount(state.pools[t.address].reserveToken, 2, t.decimals)} {t.symbol}</p>
         ))}
-        {tab !== 'My lattice' && sharing && <button className="chip" onClick={copyLink}>Copy {sharing.symbol} swap link</button>}
+        {(tab === 'Swap' || tab === 'Liquidity') && sharing && <button className="chip" onClick={copyLink}>Copy {sharing.symbol} swap link</button>}
         {tokens.filter((t) => t.faucet).map((t) => (
           <button key={t.address} className="chip" disabled={status.busy} onClick={() => dex.run('Test tokens received', () => dex.send('Faucet', t.address, 'faucet'))}>
             Get 1000 {t.symbol}

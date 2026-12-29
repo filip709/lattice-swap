@@ -10,6 +10,8 @@ const BADGES = [
   { name: 'Regular', nodes: [12, 13, 14, 15] },
   { name: 'Full lattice', nodes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
 ];
+// Wallets in a token's grid at which everyone in it can claim a badge.
+const GOALS = [10, 25, 50, 100];
 const ZERO = '0x0000000000000000000000000000000000000000';
 
 function addr(value) {
@@ -19,6 +21,36 @@ function addr(value) {
 function kindOf(value) {
   assert(typeof value === 'string' && /^[0-4]$/.test(value), 'no such badge');
   return Number(value);
+}
+function goalOf(value) {
+  assert(typeof value === 'string' && GOALS.includes(Number(value)), 'no such badge');
+  return Number(value);
+}
+// Tokens name themselves, so the symbol is cut short and only ever used as text.
+function symbolOf(address) {
+  try {
+    return String(E(address).symbol()).slice(0, 12);
+  } catch {
+    return String(E(address).info().symbol).slice(0, 12);
+  }
+}
+// Records one badge of one series for the caller and returns its id.
+function mintBadge(series, badge) {
+  const owned = 'owned:' + msg.sender + ':' + series;
+  assert(!storage.has(owned), 'already claimed');
+  const id = Number(storage.get('supply') || '0') + 1;
+  const number = Number(storage.get('count:' + series) || '0') + 1; // "First steps #14"
+  storage.set('supply', id);
+  storage.set('count:' + series, number);
+  storage.set('token:' + id, JSON.stringify({ owner: msg.sender, number, ...badge }));
+  storage.set(owned, id);
+  storage.set('held:' + msg.sender, Number(storage.get('held:' + msg.sender) || '0') + 1);
+  emit('Transfer', { from: ZERO, to: msg.sender, tokenId: String(id) });
+  return String(id);
+}
+function numberOf(owner, series) {
+  const id = storage.get('owned:' + owner + ':' + series);
+  return id ? token(id).number : 0;
 }
 function token(id) {
   const saved = storage.get('token:' + String(id));
@@ -30,26 +62,30 @@ function token(id) {
   claim(kind) {
     assert(msg.value === 0n, 'do not send ASE');
     const k = kindOf(kind);
-    const owned = 'owned:' + msg.sender + ':' + k;
-    assert(!storage.has(owned), 'already claimed');
     const nodes = E(POOL).progress(msg.sender).nodes;
     assert(BADGES[k].nodes.every((i) => nodes[i]), 'nodes are not all lit');
-    const id = Number(storage.get('supply') || '0') + 1;
-    const number = Number(storage.get('count:' + k) || '0') + 1; // "First steps #14"
-    storage.set('supply', id);
-    storage.set('count:' + k, number);
-    storage.set('token:' + id, JSON.stringify({ owner: msg.sender, kind: k, number }));
-    storage.set(owned, id);
-    emit('Transfer', { from: ZERO, to: msg.sender, tokenId: String(id) });
-    return String(id);
+    return mintBadge(String(k), { kind: k, name: BADGES[k].name });
+  },
+  // For a wallet in a token's grid, once the grid has reached the goal.
+  claimCommunity(tokenAddress, goal) {
+    assert(msg.value === 0n, 'do not send ASE');
+    const t = addr(tokenAddress);
+    const g = goalOf(goal);
+    const grid = E(POOL).community(t, msg.sender);
+    assert(grid.place > 0, 'swap this token first');
+    assert(grid.wallets >= g, 'the grid is not there yet');
+    return mintBadge(t + ':' + g, { token: t, goal: g, name: symbolOf(t) + ' ' + g });
   },
   // Which of the five badges a wallet holds: its number, or 0.
   badgesOf(owner) {
     const who = addr(owner);
-    return BADGES.map((_, k) => {
-      const id = storage.get('owned:' + who + ':' + k);
-      return id ? token(id).number : 0;
-    });
+    return BADGES.map((_, k) => numberOf(who, String(k)));
+  },
+  // The same for one token's four community badges.
+  communityBadgesOf(owner, tokenAddress) {
+    const who = addr(owner);
+    const t = addr(tokenAddress);
+    return GOALS.map((g) => numberOf(who, t + ':' + g));
   },
   name() {
     return 'Lattice Badges';
@@ -64,12 +100,11 @@ function token(id) {
     return token(id).owner;
   },
   balanceOf(owner) {
-    const who = addr(owner);
-    return String(BADGES.filter((_, k) => storage.has('owned:' + who + ':' + k)).length);
+    return storage.get('held:' + addr(owner)) || '0';
   },
   tokenURI(id) {
-    const { kind, number } = token(id);
-    const title = BADGES[kind].name + ' #' + number;
+    const { name, number } = token(id);
+    const title = name + ' #' + number;
     const dots = [30, 50, 70, 90].map((x) => '<circle cx="' + x + '" cy="60" r="7" fill="#7cf2c9"/>').join('');
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><path d="M60 6L107 33V87L60 114L13 87V33Z" fill="#171f2e" stroke="#8f9bff" stroke-width="2"/><path d="M30 60H90" stroke="#7cf2c9" stroke-width="4"/>' + dots + '</svg>';
     const json = { name: title, description: 'Earned on Lattice. It cannot be transferred.', image: 'data:image/svg+xml,' + encodeURIComponent(svg) };

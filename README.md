@@ -19,6 +19,18 @@ by git), prints its address and stops. Send that address some test ASE from the
 Asentum airdrop dashboard, then run it again. Afterwards connect your wallet on
 the site, press "Get 1000 TEST", and add the first liquidity.
 
+## Community grids
+
+Each token has a grid with one dot for every wallet that has swapped it. At 10,
+25, 50 and 100 wallets, everyone in the grid (also those who join later) can
+claim that badge NFT for the token. One wallet is one dot, whatever it trades.
+Nothing stops one person from using many wallets, so the badges are for status
+only.
+
+A new pool carries over the nodes a wallet had already lit in the one it
+replaced. Streaks, partial counts and positions start again, and community
+grids start empty.
+
 ## Other exchanges
 
 When one side of a swap is ASE, the site also asks AseDex and AuraSwap for a

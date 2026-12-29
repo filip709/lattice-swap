@@ -11,6 +11,10 @@ const FEE_NUM = 997n;
 const FEE_DEN = 1000n;
 const MINIMUM_SHARES = 1000n; // locked forever, so a pool can never be fully emptied
 
+// The pool this one replaces, written into the source when it is deployed. A
+// node lit there stays lit here.
+const PREVIOUS = '__PREVIOUS__';
+
 // Other exchanges this contract may forward a swap to, so that it counts on the
 // wallet's grid. Fixed here: nobody can add one.
 const NATIVE = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'; // their name for ASE
@@ -127,6 +131,14 @@ function active(stats) {
   stats.weekRouted = false;
   stats.weekLiquidity = false;
 }
+// A token's community grid: every wallet that has swapped it, in order of joining.
+function join(token) {
+  const key = 'member:' + token + ':' + msg.sender;
+  if (storage.has(key)) return;
+  const place = read('members:' + token) + 1n;
+  storage.set('members:' + token, place);
+  storage.set(key, place);
+}
 function recordSwap(tokens, sold, routed) {
   const stats = load(msg.sender);
   active(stats);
@@ -143,6 +155,7 @@ function recordSwap(tokens, sold, routed) {
   for (const t of tokens) {
     remember(stats.tokens, t, 5);
     remember(stats.weekTokens, t, 2);
+    join(t);
   }
   save(msg.sender, stats);
 }
@@ -332,7 +345,7 @@ function recordLiquidity(token, sharesLeft) {
     const gap = weekOf(today()) - stats.week;
     const current = gap === 0;
     const alive = stats.week >= 0 && (gap <= 1 || (gap === 2 && stats.skips > 0));
-    return {
+    const result = {
       nodes: [
         stats.swapDays >= 1, stats.sold, stats.routed, stats.swapDays >= 2,
         n >= 2, n >= 3, n >= 4, n >= 5,
@@ -347,6 +360,18 @@ function recordLiquidity(token, sharesLeft) {
         (current && stats.weekLiquidity) || Object.keys(stats.open).length > 0,
       ],
     };
+    if (PREVIOUS.startsWith('0x')) {
+      const before = E(PREVIOUS).progress(user).nodes;
+      result.nodes = result.nodes.map((lit, i) => lit || before[i]);
+    }
+    return result;
+  },
+
+  // How many wallets are in a token's grid, and this wallet's place in it (0 if
+  // it has not swapped the token).
+  community(token, owner) {
+    const t = addr(token);
+    return { wallets: Number(read('members:' + t)), place: Number(read('member:' + t + ':' + addr(owner))) };
   },
 
   getPool(token) {
