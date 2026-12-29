@@ -12,6 +12,7 @@ export const POOL = deployment.pool;
 // Nodes lit in the pool before this one still show and count.
 export const PREVIOUS_POOL = deployment.previousPool;
 export const BADGES = deployment.badges;
+export const LEADERBOARD = deployment.leaderboard;
 // Earlier pools. Liquidity left there can still be withdrawn.
 export const OLD_POOLS = deployment.oldPools ?? [];
 

@@ -66,4 +66,6 @@ if (saved.pool && saved.pool !== next.pool) {
 save();
 next.badges = await ensure('badges', saved.badges, read('badges', { __POOL__: next.pool, __PREVIOUS__: next.previousPool ?? '' }));
 save();
+next.leaderboard = await ensure('leaderboard', saved.leaderboard, read('leaderboard'));
+save();
 console.log('Saved addresses. Add liquidity from the site.');

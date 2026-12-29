@@ -70,3 +70,9 @@ a { color: var(--accent); }
 .crowd circle { fill: var(--line); }
 .crowd circle.on { fill: var(--accent); }
 .crowd circle.mine { fill: var(--accent2); }
+nav { gap: 2px; }
+.tab { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+.ranks { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+.ranks th, .ranks td { text-align: left; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.ranks thead th { color: var(--muted); font-weight: 500; font-size: 13px; }
+.ranks tr.mine { color: var(--accent); }

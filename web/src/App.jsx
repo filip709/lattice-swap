@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ConnectButton, toAse1, ase1ToHex } from '@asentum/connect';
-import { BRAND, POOL, TOKEN } from './config';
+import { BRAND, POOL, TOKEN, LEADERBOARD } from './config';
 import { ASE, useTokens } from './tokens';
 import { formatAmount } from './amounts';
 import { useDex } from './useDex';
@@ -8,6 +8,7 @@ import Swap from './Swap';
 import Liquidity from './Liquidity';
 import Grid from './Grid';
 import Community from './Community';
+import Leaderboard from './Leaderboard';
 import OldPool from './OldPool';
 import Toast from './Toast';
 
@@ -65,7 +66,7 @@ function Dex() {
     <>
       <section className="card">
         <nav>
-          {['Swap', 'Liquidity', 'My lattice', 'Community'].map((name) => (
+          {['Swap', 'Liquidity', 'My lattice', 'Community', ...(LEADERBOARD ? ['Leaderboard'] : [])].map((name) => (
             <button key={name} className={name === tab ? 'tab on' : 'tab'} onClick={() => setTab(name)}>{name}</button>
           ))}
         </nav>
@@ -78,6 +79,7 @@ function Dex() {
         )}
         {tab === 'My lattice' && <Grid dex={dex} viewing={viewing} />}
         {tab === 'Community' && <Community dex={dex} tokens={tokens} token={crowdToken} setToken={setCrowdToken} />}
+        {tab === 'Leaderboard' && <Leaderboard dex={dex} tokens={tokens} />}
         {shown.some((t) => t.custom) && <p className="danger">You added this token by address. Anyone can create a token with any name, so check the address.</p>}
         {readError && <p className="danger">{readError}</p>}
       </section>

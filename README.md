@@ -31,6 +31,14 @@ After a new pool, nodes a wallet had lit in the one before it still show and
 count for badges. Streaks, partial counts and positions start again, and
 community grids start empty.
 
+## Leaderboard
+
+Optional. A wallet is listed only after it joins, under a team token it picks,
+and can leave at any time. The site ranks listed wallets by lit nodes, then
+badges. Trade size never counts. The list is its own contract
+(`contracts/leaderboard.js`), so a new pool does not clear it. The site reads
+every listed wallet on each refresh, which suits a testnet crowd, not thousands.
+
 ## Other exchanges
 
 When one side of a swap is ASE, the site also asks AseDex and AuraSwap for a
