@@ -1,13 +1,17 @@
 {
-  "token": "0xe7c13f7bf961537d1f47311c6ae1d53172f0bd47",
-  "pool": "0x37161cdb5a11536c1690986b28eb14c192de1064",
-  "demo": "0x3cedff85712e419ce95f580ebce0381c8cb4098a",
-  "badges": "0xff02ea00d774ccf119478559af3af904ecec8a84",
+  "token": "0x45fda87964ca3788e0ca8768da93e832078309ff",
+  "pool": "0x3c3d68a9e871409afd565af74b7ef95b7a369480",
+  "demo": "0x4c2db19c12e5e8cb3636ee69be3164c59e43e294",
+  "badges": "0xa1c28bb64d78937e2225e50958c1254590753a8e",
   "oldPools": [
     "0x5066f3a589f836f73688887e93d844db018baeed",
     "0x725b34820e7c34e9f90ac50b8de1bc9023f531a5",
-    "0xca0f2cf0daeba758ee05eb7cd99dd7880affeea6"
+    "0xca0f2cf0daeba758ee05eb7cd99dd7880affeea6",
+    "0x37161cdb5a11536c1690986b28eb14c192de1064"
   ],
-  "previousPool": "0xca0f2cf0daeba758ee05eb7cd99dd7880affeea6",
-  "leaderboard": "0x37cecbc7b327a3f2bc1ab9b33e02161f3b66d2ea"
+  "leaderboard": "0x315b57d751afe1c706f860f16961515b03b5f8be",
+  "previousPools": [
+    "0x37161cdb5a11536c1690986b28eb14c192de1064",
+    "0xca0f2cf0daeba758ee05eb7cd99dd7880affeea6"
+  ]
 }
