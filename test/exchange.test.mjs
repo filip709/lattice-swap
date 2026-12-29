@@ -14,7 +14,7 @@ function setup() {
   const chain = createChain();
   chain.deploy(TOKEN, file('./taxed-token.js'));
   chain.deploy(DEX, file('./fake-exchange.js'));
-  chain.deploy(POOL, file('../contracts/pool.js'));
+  chain.deploy(POOL, file('../contracts/pool.js'), { __TEST__: TOKEN });
   chain.fund(alice, 100n * E18);
   chain.fund(bob, 100n * E18);
   chain.fund(DEX, 100n * E18);

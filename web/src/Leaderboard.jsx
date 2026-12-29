@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAsentum, useWallet, ase1ToHex, toAse1 } from '@asentum/connect';
-import { POOL, PREVIOUS_POOL, BADGES, LEADERBOARD } from './config';
+import { POOL, BADGES, LEADERBOARD, LEADERBOARD_DEPOSIT } from './config';
+import { readProgress } from './progress';
 
 const SHOWN = 20;
+// The most wallets read, so that a crowd of fake ones cannot stall the page.
+// The first to join are read, so later spam does not push them off.
+const READ = 200;
 // How many wallets are read at once, to go easy on the public RPC.
 const BATCH = 5;
 const short = (wallet) => {
@@ -22,30 +26,34 @@ export default function Leaderboard({ dex, tokens }) {
   const refresh = useCallback(async () => {
     try {
       const members = [];
-      for (let total = 1; members.length < total; ) {
+      let total = 1;
+      while (members.length < Math.min(total, READ)) {
         const page = await client.view(LEADERBOARD, 'members', [String(members.length)]);
         total = page.total;
         if (!page.list.length) break;
         members.push(...page.list);
       }
       const score = async ({ wallet, team }) => {
-        const [progress, before, badges] = await Promise.all([
-          client.view(POOL, 'progress', [wallet]),
-          PREVIOUS_POOL ? client.view(PREVIOUS_POOL, 'progress', [wallet]) : null,
-          client.view(BADGES, 'badgesOf', [wallet]),
-        ]);
-        const nodes = progress.nodes.filter((lit, i) => lit || before?.nodes[i]).length;
+        const [progress, badges] = await Promise.all([readProgress(client, POOL, wallet), client.view(BADGES, 'badgesOf', [wallet])]);
+        const nodes = progress.nodes.filter(Boolean).length;
         return { wallet, team, nodes, badges: badges.filter(Boolean).length };
       };
       // The connected wallet is scored too, so it sees its row before joining.
-      const listed = members.some((m) => m.wallet === user);
+      let own = members.find((m) => m.wallet === user);
+      // Beyond the wallets read, the caller's own place on the list is unknown,
+      // so look through the rest of it.
+      for (let start = members.length; !own && user && start < total; start += 100) {
+        own = (await client.view(LEADERBOARD, 'members', [String(start)])).list.find((m) => m.wallet === user);
+        if (own) members.push(own);
+      }
+      const listed = Boolean(own);
       const all = listed || !user ? members : [...members, { wallet: user, team: '', hidden: true }];
       const rows = [];
       for (let i = 0; i < all.length; i += BATCH) {
         rows.push(...(await Promise.all(all.slice(i, i + BATCH).map(async (m) => ({ ...(await score(m)), hidden: m.hidden })))));
       }
       rows.sort((a, b) => b.nodes - a.nodes || b.badges - a.badges);
-      setData({ user, listed, total: members.length, rows });
+      setData({ user, listed, total, rows });
       setError('');
     } catch (err) {
       setError('Could not read the leaderboard: ' + err.message);
@@ -69,7 +77,7 @@ export default function Leaderboard({ dex, tokens }) {
 
   function join() {
     dex.run('You are on the leaderboard', async () => {
-      await dex.send('Join leaderboard', LEADERBOARD, 'join', [team]);
+      await dex.send('Join leaderboard', LEADERBOARD, 'join', [team], current.listed ? 0n : LEADERBOARD_DEPOSIT);
       await refresh();
     });
   }
@@ -116,7 +124,7 @@ export default function Leaderboard({ dex, tokens }) {
             </select>
           </label>
           <p className="muted small">
-            {current?.listed ? `Others can see you on the board${myRank ? `, at number ${myRank}` : ''}.` : 'You are not on the board. Only you see your row. Joining is one wallet confirmation.'}
+            {current?.listed ? `Others can see you on the board${myRank ? `, at number ${myRank}` : ''}.` : 'You are not on the board. Only you see your row. Joining takes a 0.01 ASE deposit, which you get back when you leave.'}
           </p>
           {current?.listed ? (
             <>

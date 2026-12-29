@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { POOL } from './config';
 import TokenSelect from './TokenSelect';
-import { parseAmount, formatAmount, withSlippage, deadline } from './amounts';
+import { parseAmount, formatAmount, withSlippage, deadline, sqrt } from './amounts';
 
 const SLIPPAGE = 100; // 1%
 
@@ -27,7 +27,9 @@ export default function Liquidity({ dex, tokens, token: selected, setToken }) {
   function add() {
     dex.run('Liquidity added', async () => {
       const maxTokens = first ? token : (token * BigInt(10_000 + SLIPPAGE)) / 10_000n;
-      const minShares = first ? 0n : withSlippage((ase * pool.totalShares) / pool.reserveAse, SLIPPAGE);
+      // A first deposit asks for exactly the shares an empty pool would give. If
+      // someone else opens the pool first, at another price, it gets fewer and fails.
+      const minShares = first ? sqrt(ase * token) - 1000n : withSlippage((ase * pool.totalShares) / pool.reserveAse, SLIPPAGE);
       await dex.ensureAllowance(selected, maxTokens);
       await dex.send('Add liquidity', POOL, 'addLiquidity', [selected, String(maxTokens), String(minShares), deadline()], ase);
       setAseText('');

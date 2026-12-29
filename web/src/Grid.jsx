@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAsentum, useWallet, ase1ToHex, toAse1 } from '@asentum/connect';
-import { POOL, PREVIOUS_POOL, BADGES } from './config';
+import { POOL, BADGES } from './config';
+import { readProgress } from './progress';
 
 const NODES = [
   ['First swap', 'Swap any amount once.'],
@@ -61,13 +62,8 @@ export default function Grid({ dex, viewing }) {
   const refresh = useCallback(async () => {
     if (!user) return setData(null);
     try {
-      const [progress, badges, before] = await Promise.all([
-        client.view(POOL, 'progress', [user]),
-        client.view(BADGES, 'badgesOf', [user]),
-        PREVIOUS_POOL ? client.view(PREVIOUS_POOL, 'progress', [user]) : null,
-      ]);
-      const nodes = progress.nodes.map((lit, i) => lit || Boolean(before?.nodes[i]));
-      setData({ user, ...progress, nodes, badges });
+      const [progress, badges] = await Promise.all([readProgress(client, POOL, user), client.view(BADGES, 'badgesOf', [user])]);
+      setData({ user, ...progress, badges });
       setError('');
     } catch (err) {
       setError('Could not read the lattice: ' + err.message);
@@ -128,7 +124,7 @@ export default function Grid({ dex, viewing }) {
       {!viewing && connected && ready.map((is, k) => is && (
         <button key={k} className="primary" disabled={dex.status.busy} onClick={() => claim(k)}>Claim {ROWS[k]} badge</button>
       ))}
-      <p className="muted small">A badge is an NFT that stays in your wallet and cannot be sent. You pay only the network fee, at most about 0.000000000002 ASE with default gas.</p>
+      <p className="muted small">Only the listed tokens count, not ones added by address. A badge is an NFT that stays in your wallet and cannot be sent. You pay only the network fee, at most about 0.000000000002 ASE with default gas.</p>
 
       {!viewing && (
         <>

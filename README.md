@@ -5,7 +5,7 @@ A small swap dapp for the Asentum testnet. One contract holds a constant-product
 Token-to-token swaps go through ASE in one transaction.
 
 The site lists TEST, DEMO, PLAY, NOVA and BET, and other tokens can be added by
-address. TEST and DEMO have a public faucet. A pool opens with the first deposit, which also sets its price.
+address. TEST and DEMO have a public faucet: 10 of each, once a day per wallet. A pool opens with the first deposit, which also sets its price.
 
 ## Run it
 
@@ -17,7 +17,7 @@ address. TEST and DEMO have a public faucet. A pool opens with the first deposit
 The first `npm run deploy` creates a deployer key in `.deployer.json` (ignored
 by git), prints its address and stops. Send that address some test ASE from the
 Asentum airdrop dashboard, then run it again. Afterwards connect your wallet on
-the site, press "Get 1000 TEST", and add the first liquidity.
+the site, press "Get 10 TEST", and add the first liquidity.
 
 ## Community grids
 
@@ -27,17 +27,29 @@ claim that badge NFT for the token. One wallet is one dot, whatever it trades.
 Nothing stops one person from using many wallets, so the badges are for status
 only.
 
-After a new pool, nodes a wallet had lit in the one before it still show and
-count for badges. Streaks, partial counts and positions start again, and
-community grids start empty.
+Only listed tokens count towards the Explorer and Provider nodes, the
+token-to-token node and community grids: TEST, DEMO, PLAY, NOVA and BET. The
+deployer can add a token with `list(token)` on the pool, and can do nothing
+else. Swaps of other tokens still work.
+
+After a new pool, the First steps nodes (except token to token) and the Regular
+nodes a wallet had lit before still show and count. The rest, streaks, partial
+counts and positions start again, and community grids start empty.
 
 ## Leaderboard
 
 Optional. A wallet is listed only after it joins, under a team token it picks,
 and can leave at any time. The site ranks listed wallets by lit nodes, then
 badges. Trade size never counts. The list is its own contract
-(`contracts/leaderboard.js`), so a new pool does not clear it. The site reads
-every listed wallet on each refresh, which suits a testnet crowd, not thousands.
+(`contracts/leaderboard.js`), so a new pool does not clear it. Joining takes a
+0.01 ASE deposit, returned on leaving. The site reads the first 200 wallets that
+joined, plus your own.
+
+## Known limits
+
+The TEST and DEMO faucet can still empty their pools, only slowly: it takes
+hundreds of wallets. Do not put ASE you care about in them. The contracts have
+not had an independent audit.
 
 ## Other exchanges
 

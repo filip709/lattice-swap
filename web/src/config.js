@@ -9,10 +9,12 @@ export const BRAND = {
 export const RPC = 'https://testnet.asentum.com';
 export const TOKEN = deployment.token;
 export const POOL = deployment.pool;
-// Nodes lit in the pool before this one still show and count.
-export const PREVIOUS_POOL = deployment.previousPool;
+// Some nodes lit in earlier pools still show and count.
+export const PREVIOUS_POOLS = deployment.previousPools ?? [];
 export const BADGES = deployment.badges;
 export const LEADERBOARD = deployment.leaderboard;
+// The same deposit as contracts/leaderboard.js.
+export const LEADERBOARD_DEPOSIT = 10n ** 16n;
 // Earlier pools. Liquidity left there can still be withdrawn.
 export const OLD_POOLS = deployment.oldPools ?? [];
 

@@ -14,7 +14,8 @@ const [FIRST, TWO_DAYS, FIVE, ADD, KEEP7, KEEP30, TWO_POOLS, W2, W12] = [0, 3, 7
 
 function setup() {
   const chain = createChain();
-  chain.deploy(POOL, file('../contracts/pool.js'));
+  chain.deploy(POOL, file('../contracts/pool.js'), { __ADMIN__: alice });
+  for (const t of TOKENS) chain.send(alice, POOL, 'list', [t]);
   chain.deploy(BADGES, file('../contracts/badges.js'), { __POOL__: POOL });
   for (const who of [alice, bob]) chain.fund(who, 1000n * E18);
   for (const t of TOKENS) {

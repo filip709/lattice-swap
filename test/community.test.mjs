@@ -13,8 +13,8 @@ const file = (path) => new URL(path, import.meta.url);
 function setup() {
   const chain = createChain();
   chain.deploy(TOKEN, file('../contracts/token.js'));
-  chain.deploy(OLD, file('../contracts/pool.js'));
-  chain.deploy(POOL, file('../contracts/pool.js'));
+  chain.deploy(OLD, file('../contracts/pool.js'), { __TEST__: TOKEN });
+  chain.deploy(POOL, file('../contracts/pool.js'), { __TEST__: TOKEN });
   chain.deploy(BADGES, file('../contracts/badges.js'), { __POOL__: POOL, __PREVIOUS__: OLD });
   chain.fund(alice, 1000n * E18);
   chain.send(alice, TOKEN, 'init', ['Token', 'PLAY', s(1_000_000n * E18)]);
@@ -55,16 +55,17 @@ test('everyone in a grid can claim once it reaches the goal', () => {
   assert.match(decodeURIComponent(chain.view(wallet(1), BADGES, 'tokenURI', ['1'])), /"name":"PLAY 10 #1"/);
 });
 
-test('nodes lit in the previous pool and the new one count together for a badge', () => {
+test('earlier pools carry over only the nodes that could not be farmed', () => {
   const { chain } = setup();
   const who = wallet(1);
-  const half = (from, to) => ({ __NODES__: JSON.stringify(Array.from({ length: 16 }, (_, i) => i >= from && i < to)) });
-  const [before, after, badges, alone] = [id(400), id(401), id(402), id(403)];
-  chain.deploy(before, file('./stub-pool.js'), half(0, 2));
-  chain.deploy(after, file('./stub-pool.js'), half(2, 4));
-  chain.deploy(badges, file('../contracts/badges.js'), { __POOL__: after, __PREVIOUS__: before });
-  chain.deploy(alone, file('../contracts/badges.js'), { __POOL__: after });
-  assert.throws(() => chain.send(who, alone, 'claim', ['0']), /not all lit/);
+  const stub = (...lit) => ({ __NODES__: JSON.stringify(Array.from({ length: 16 }, (_, i) => lit.includes(i))) });
+  const [older, old, now, badges] = [id(400), id(401), id(402), id(403)];
+  chain.deploy(older, file('./stub-pool.js'), stub(0, 1));
+  chain.deploy(old, file('./stub-pool.js'), stub(3, 4, 5, 6, 7));
+  chain.deploy(now, file('./stub-pool.js'), stub(2));
+  chain.deploy(badges, file('../contracts/badges.js'), { __POOL__: now, __PREVIOUS__: old + ',' + older });
+  // First steps: two nodes from the oldest pool, one from the next, one from this one.
   chain.send(who, badges, 'claim', ['0']);
-  assert.deepEqual(chain.view(who, badges, 'badgesOf', [who]), [1, 0, 0, 0, 0]);
+  // Explorer was lit in an earlier pool, where any token counted.
+  assert.throws(() => chain.send(who, badges, 'claim', ['1']), /not all lit/);
 });

@@ -1,6 +1,9 @@
 // Test token for the swap: balances, approve/transferFrom and a public faucet.
+// The faucet is small and once a day per wallet, so that emptying a pool with
+// it takes hundreds of wallets. That slows the attack; it cannot rule it out.
 // All amounts are decimal strings in base units (18 decimals).
-const FAUCET_AMOUNT = 1000n * 10n ** 18n;
+const FAUCET_AMOUNT = 10n * 10n ** 18n;
+const FAUCET_WAIT_MS = 86400000n;
 
 function uint(value) {
   assert(typeof value === 'string' && /^[0-9]{1,60}$/.test(value), 'bad amount');
@@ -40,6 +43,9 @@ function mint(to, amount) {
   faucet() {
     noValue();
     assert(storage.has('symbol'), 'not initialized');
+    const last = storage.get('faucet:' + msg.sender);
+    assert(!last || chain.blockTimestamp - BigInt(last) >= FAUCET_WAIT_MS, 'the faucet gives once a day, try again later');
+    storage.set('faucet:' + msg.sender, chain.blockTimestamp);
     mint(msg.sender, FAUCET_AMOUNT);
   },
   transfer(to, amount) {

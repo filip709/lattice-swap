@@ -53,18 +53,20 @@ const next = { ...saved };
 const save = () => writeFileSync(file('web/src/deployment.json'), JSON.stringify(next, null, 2) + '\n');
 
 for (const [key, name, symbol] of [['token', 'Test Token', 'TEST'], ['demo', 'Demo Token', 'DEMO']]) {
-  if (saved[key] && (await client.getContractSource(saved[key]))) continue;
-  next[key] = await deploy(symbol, read('token'));
-  await done(`${symbol} init`, await wallet.sendCall({ to: next[key], method: 'init', args: [name, symbol, String(1_000_000n * 10n ** 18n)] }));
+  next[key] = await ensure(symbol, saved[key], read('token'));
   save();
+  if (!(await client.view(next[key], 'info')).symbol) {
+    await done(`${symbol} init`, await wallet.sendCall({ to: next[key], method: 'init', args: [name, symbol, String(1_000_000n * 10n ** 18n)] }));
+  }
 }
-next.pool = await ensure('pool', saved.pool, read('pool'));
+next.pool = await ensure('pool', saved.pool, read('pool', { __ADMIN__: wallet.addressHex, __TEST__: next.token, __DEMO__: next.demo }));
 if (saved.pool && saved.pool !== next.pool) {
-  next.previousPool = saved.pool;
+  next.previousPools = [saved.pool, ...(saved.previousPools ?? [saved.previousPool].filter(Boolean))];
+  delete next.previousPool;
   next.oldPools = [...(saved.oldPools ?? []), saved.pool];
 }
 save();
-next.badges = await ensure('badges', saved.badges, read('badges', { __POOL__: next.pool, __PREVIOUS__: next.previousPool ?? '' }));
+next.badges = await ensure('badges', saved.badges, read('badges', { __POOL__: next.pool, __PREVIOUS__: (next.previousPools ?? []).join(',') }));
 save();
 next.leaderboard = await ensure('leaderboard', saved.leaderboard, read('leaderboard'));
 save();

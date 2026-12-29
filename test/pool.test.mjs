@@ -14,7 +14,7 @@ function setup() {
   chain.deploy(A, file('../contracts/token.js'));
   chain.deploy(B, file('../contracts/token.js'));
   chain.deploy(SKIM, file('./skim-token.js'));
-  chain.deploy(POOL, file('../contracts/pool.js'));
+  chain.deploy(POOL, file('../contracts/pool.js'), { __ADMIN__: alice, __TEST__: A, __DEMO__: B });
   for (const who of [alice, bob]) chain.fund(who, 1000n * E18);
   for (const t of [A, B]) {
     chain.send(alice, t, 'init', ['Token', 'T', s(1_000_000n * E18)]);
@@ -89,7 +89,7 @@ test('limits, deadlines and stray ASE revert without moving funds', () => {
 test('liquidity round trip', () => {
   const env = setup();
   const { chain, tokens } = env;
-  chain.send(bob, A, 'faucet');
+  chain.send(alice, A, 'transfer', [bob, s(1000n * E18)]);
   chain.send(bob, A, 'approve', [POOL, s(1000n * E18)]);
   const ase = chain.balance(bob);
   const shares = chain.send(bob, POOL, 'addLiquidity', [A, s(100n * E18), '0', FAR], 10n * E18);

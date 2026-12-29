@@ -19,6 +19,20 @@ const EXCHANGES = [
   '0x63f640a9b98b6f28e06cb5cc0fce5d72b6c0eabd', // AuraSwap
 ];
 
+// Only listed tokens count towards Explorer, Provider, token-to-token and the
+// community grids, so a token made to farm badges counts for nothing. The list
+// starts with these and the admin can add to it. The admin can do nothing else:
+// no funds, prices or records are within its reach.
+const ADMIN = '__ADMIN__';
+const LISTED = [
+  '__TEST__',
+  '__DEMO__',
+  '0x2bda01c4e1d6d61652a1646734c9035fdd5d9783', // PLAY
+  '0xbea7c12cba13eddd8e8ad77ff8f62fcf27736d20', // NOVA
+  '0xb204604f7ce319891edde76feb662f6447135a57', // BET
+];
+const isListed = (token) => LISTED.includes(token) || storage.has('listed:' + token);
+
 function uint(value) {
   assert(typeof value === 'string' && /^[0-9]{1,60}$/.test(value), 'bad amount');
   return BigInt(value);
@@ -144,11 +158,12 @@ function recordSwap(tokens, sold, routed) {
     stats.lastSwapDay = day;
   }
   if (sold) stats.sold = true;
-  if (routed) {
+  const counted = tokens.filter(isListed);
+  if (routed && counted.length === tokens.length) {
     stats.routed = true;
     stats.weekRouted = true;
   }
-  for (const t of tokens) {
+  for (const t of counted) {
     remember(stats.tokens, t, 5);
     remember(stats.weekTokens, t, 2);
     join(t);
@@ -157,6 +172,7 @@ function recordSwap(tokens, sold, routed) {
 }
 // "Held" runs from the deposit that opened a position until it is emptied.
 function recordLiquidity(token, sharesLeft) {
+  if (!isListed(token)) return;
   const stats = load(msg.sender);
   active(stats);
   stats.weekLiquidity = true;
@@ -325,6 +341,16 @@ function recordLiquidity(token, sharesLeft) {
     recordSwap([t], true, false);
     emit('Swap', { trader: msg.sender, exchange: market.x, tokenIn: t, tokenOut: 'ASE', amountIn: String(value), amountOut: String(out) });
     return String(out);
+  },
+
+  // Adds a token to those that count. There is no way to take one off.
+  list(token) {
+    noValue();
+    assert(msg.sender === ADMIN.toLowerCase(), 'not the admin');
+    storage.set('listed:' + addr(token), '1');
+  },
+  listed(token) {
+    return isListed(addr(token));
   },
 
   // The 16 nodes of a wallet's grid, row by row, plus this week's quests.
