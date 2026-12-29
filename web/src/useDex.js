@@ -5,13 +5,15 @@ import { POOL } from './config';
 // Testnet blocks can be slow; the library's one-minute default gives up too early.
 const WAIT_MS = 5 * 60_000;
 
+const IDLE = { kind: '', title: '', text: '', hash: '', busy: false };
+
 /** Reads the watched pools and balances, and sends transactions one step at a time. */
 export function useDex(watched) {
   const client = useAsentum();
   const { address, connected, openConnect } = useWallet();
   const account = address ? (ase1ToHex(address) ?? address.toLowerCase()) : null;
   const [state, setState] = useState({ ase: 0n, pools: {}, balances: {}, shares: {} });
-  const [status, setStatus] = useState({ text: '', error: false, busy: false });
+  const [status, setStatus] = useState(IDLE);
   const [readError, setReadError] = useState('');
   const key = watched.filter((t) => t !== 'ASE').join(',');
 
@@ -43,17 +45,26 @@ export function useDex(watched) {
   }, [refresh]);
 
   async function send(label, to, method, args = [], value = 0n, options) {
-    setStatus({ text: `${label}: confirm in your wallet`, error: false, busy: true });
-    const hash = await client.call(to, method, args, String(value), options);
-    setStatus({ text: `${label}: sent, waiting for a block. This can take a few minutes. (${hash})`, error: false, busy: true });
+    const waiting = (text, hash = '') => setStatus({ kind: 'wait', title: label, text, hash, busy: true });
+    // What goes wrong keeps the name of the step and, once sent, its id.
+    const failed = (title, message, hash = '') => Object.assign(new Error(message), { title, hash });
+    waiting('Confirm in your wallet.');
+    let hash;
+    try {
+      hash = await client.call(to, method, args, String(value), options);
+    } catch (err) {
+      throw failed(`${label} was not sent`, err.message);
+    }
+    waiting('Sent. Waiting for a block, which can take a few minutes.', hash);
     let receipt;
     try {
       receipt = await client.waitReceipt(hash, WAIT_MS);
     } catch {
       // Not a failure: the transaction is out and can still land.
-      throw new Error(`${label} is not confirmed yet. It may still go through, so check your balance before you try again. (${hash})`);
+      throw failed(`${label} is not confirmed yet`, 'It may still go through, so check your balance before you try again.', hash);
     }
-    if (!receipt.success) throw new Error(receipt.error || `${label} was reverted`);
+    if (!receipt.success) throw failed(`${label} failed`, receipt.error || 'The transaction was reverted.', hash);
+    return hash;
   }
 
   // Approves exactly what the next call needs, and only when it is short.
@@ -66,12 +77,16 @@ export function useDex(watched) {
     if (!connected) return openConnect();
     try {
       await steps();
-      setStatus({ text: done, error: false, busy: false });
+      // Keep the last transaction id on the success message.
+      setStatus((last) => (done ? { kind: 'ok', title: done, text: '', hash: last.hash, busy: false } : IDLE));
     } catch (err) {
-      setStatus({ text: err.message, error: true, busy: false });
+      setStatus({ kind: 'error', title: err.title ?? 'Something went wrong', text: err.message, hash: err.hash ?? '', busy: false });
     }
     await refresh();
   }
 
-  return { connected, state, status, readError, run, send, ensureAllowance };
+  // Hides the message. A running transaction stays busy and shows its next step.
+  const dismiss = useCallback(() => setStatus((last) => ({ ...IDLE, busy: last.busy })), []);
+
+  return { connected, state, status, readError, run, send, ensureAllowance, dismiss };
 }

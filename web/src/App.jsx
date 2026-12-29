@@ -9,6 +9,7 @@ import Liquidity from './Liquidity';
 import Grid from './Grid';
 import Community from './Community';
 import OldPool from './OldPool';
+import Toast from './Toast';
 
 function Dex() {
   const { tokens, addToken, linkedToken, linkError } = useTokens();
@@ -78,7 +79,7 @@ function Dex() {
         {tab === 'My lattice' && <Grid dex={dex} viewing={viewing} />}
         {tab === 'Community' && <Community dex={dex} tokens={tokens} token={crowdToken} setToken={setCrowdToken} />}
         {shown.some((t) => t.custom) && <p className="danger">You added this token by address. Anyone can create a token with any name, so check the address.</p>}
-        <p role="status" className={status.error || readError ? 'danger' : 'muted'}>{status.text || readError}</p>
+        {readError && <p className="danger">{readError}</p>}
       </section>
       <footer className="muted">
         {shown.map((t) => state.pools[t.address] && (
@@ -97,6 +98,7 @@ function Dex() {
         {(addError || linkError) && <p className="danger">{addError || linkError}</p>}
         {copied && <p>{copied}</p>}
       </footer>
+      <Toast status={status} onClose={dex.dismiss} />
     </>
   );
 }
