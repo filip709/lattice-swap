@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAsentum, useWallet, ase1ToHex } from '@asentum/connect';
 import { POOL } from './config';
 
@@ -15,6 +15,8 @@ export function useDex(watched) {
   const [state, setState] = useState({ ase: 0n, pools: {}, balances: {}, shares: {} });
   const [status, setStatus] = useState(IDLE);
   const [readError, setReadError] = useState('');
+  // The testnet server now and then fails a read that works on the next try.
+  const misses = useRef(0);
   const key = watched.filter((t) => t !== 'ASE').join(',');
 
   const refresh = useCallback(async () => {
@@ -32,9 +34,13 @@ export function useDex(watched) {
         }),
       );
       setState(next);
+      misses.current = 0;
       setReadError('');
     } catch (err) {
-      setReadError('Could not read the pool: ' + err.message);
+      // Keep the last numbers and try again; only a lasting problem is shown.
+      misses.current += 1;
+      if (misses.current >= 3) setReadError('The testnet is not answering properly, retrying: ' + err.message);
+      else setTimeout(refresh, 2000);
     }
   }, [client, account, key]);
 
