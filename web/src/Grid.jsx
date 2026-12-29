@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAsentum, useWallet, ase1ToHex, toAse1 } from '@asentum/connect';
-import { POOL, BADGES } from './config';
+import { POOL, PREVIOUS_POOL, BADGES } from './config';
 
 const NODES = [
   ['First swap', 'Swap any amount once.'],
@@ -61,8 +61,13 @@ export default function Grid({ dex, viewing }) {
   const refresh = useCallback(async () => {
     if (!user) return setData(null);
     try {
-      const [progress, badges] = await Promise.all([client.view(POOL, 'progress', [user]), client.view(BADGES, 'badgesOf', [user])]);
-      setData({ user, ...progress, badges });
+      const [progress, badges, before] = await Promise.all([
+        client.view(POOL, 'progress', [user]),
+        client.view(BADGES, 'badgesOf', [user]),
+        PREVIOUS_POOL ? client.view(PREVIOUS_POOL, 'progress', [user]) : null,
+      ]);
+      const nodes = progress.nodes.map((lit, i) => lit || Boolean(before?.nodes[i]));
+      setData({ user, ...progress, nodes, badges });
       setError('');
     } catch (err) {
       setError('Could not read the lattice: ' + err.message);

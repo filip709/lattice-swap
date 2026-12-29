@@ -22,8 +22,8 @@ function setup() {
   }
   chain.send(alice, POOL, 'addLiquidity', [A, s(1000n * E18), '0', FAR], 100n * E18);
   chain.send(alice, POOL, 'addLiquidity', [B, s(500n * E18), '0', FAR], 100n * E18);
-  const pool = (t) => chain.send(bob, POOL, 'getPool', [t]);
-  const tokens = (t, who) => BigInt(chain.send(bob, t, 'balanceOf', [who]));
+  const pool = (t) => chain.view(bob, POOL, 'getPool', [t]);
+  const tokens = (t, who) => BigInt(chain.view(bob, t, 'balanceOf', [who]));
   return { chain, pool, tokens };
 }
 

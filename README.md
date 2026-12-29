@@ -27,9 +27,9 @@ claim that badge NFT for the token. One wallet is one dot, whatever it trades.
 Nothing stops one person from using many wallets, so the badges are for status
 only.
 
-A new pool carries over the nodes a wallet had already lit in the one it
-replaced. Streaks, partial counts and positions start again, and community
-grids start empty.
+After a new pool, nodes a wallet had lit in the one before it still show and
+count for badges. Streaks, partial counts and positions start again, and
+community grids start empty.
 
 ## Other exchanges
 

@@ -14,8 +14,8 @@ function setup() {
   const chain = createChain();
   chain.deploy(TOKEN, file('../contracts/token.js'));
   chain.deploy(OLD, file('../contracts/pool.js'));
-  chain.deploy(POOL, file('../contracts/pool.js'), { __PREVIOUS__: OLD });
-  chain.deploy(BADGES, file('../contracts/badges.js'), { __POOL__: POOL });
+  chain.deploy(POOL, file('../contracts/pool.js'));
+  chain.deploy(BADGES, file('../contracts/badges.js'), { __POOL__: POOL, __PREVIOUS__: OLD });
   chain.fund(alice, 1000n * E18);
   chain.send(alice, TOKEN, 'init', ['Token', 'PLAY', s(1_000_000n * E18)]);
   chain.send(alice, TOKEN, 'approve', [POOL, s(100_000n * E18)]);
@@ -25,7 +25,7 @@ function setup() {
     chain.fund(who, E18);
     chain.send(who, pool, 'swapAseForToken', [TOKEN, '0', FAR], E18 / 100n);
   };
-  const grid = (who) => chain.send(who, POOL, 'community', [TOKEN, who]);
+  const grid = (who) => chain.view(who, POOL, 'community', [TOKEN, who]);
   const claim = (who, goal) => chain.send(who, BADGES, 'claimCommunity', [TOKEN, s(goal)]);
   return { chain, buy, grid, claim };
 }
@@ -50,16 +50,21 @@ test('everyone in a grid can claim once it reaches the goal', () => {
   assert.throws(() => claim(wallet(11), 10), /swap this token first/);
   assert.throws(() => claim(wallet(1), 11), /no such badge/);
   claim(wallet(10), 10);
-  assert.deepEqual(chain.send(wallet(10), BADGES, 'communityBadgesOf', [wallet(10), TOKEN]), [2, 0, 0, 0]);
-  assert.equal(chain.send(wallet(1), BADGES, 'balanceOf', [wallet(1)]), '1');
-  assert.match(decodeURIComponent(chain.send(wallet(1), BADGES, 'tokenURI', ['1'])), /"name":"PLAY 10 #1"/);
+  assert.deepEqual(chain.view(wallet(10), BADGES, 'communityBadgesOf', [wallet(10), TOKEN]), [2, 0, 0, 0]);
+  assert.equal(chain.view(wallet(1), BADGES, 'balanceOf', [wallet(1)]), '1');
+  assert.match(decodeURIComponent(chain.view(wallet(1), BADGES, 'tokenURI', ['1'])), /"name":"PLAY 10 #1"/);
 });
 
-test('nodes lit in the previous pool stay lit, but community grids start empty', () => {
-  const { chain, buy, grid } = setup();
-  buy(wallet(1), OLD);
-  const progress = () => chain.send(wallet(1), POOL, 'progress', [wallet(1)]);
-  assert.ok(progress().nodes[0]);
-  assert.equal(progress().streak, 0);
-  assert.equal(grid(wallet(1)).wallets, 0);
+test('nodes lit in the previous pool and the new one count together for a badge', () => {
+  const { chain } = setup();
+  const who = wallet(1);
+  const half = (from, to) => ({ __NODES__: JSON.stringify(Array.from({ length: 16 }, (_, i) => i >= from && i < to)) });
+  const [before, after, badges, alone] = [id(400), id(401), id(402), id(403)];
+  chain.deploy(before, file('./stub-pool.js'), half(0, 2));
+  chain.deploy(after, file('./stub-pool.js'), half(2, 4));
+  chain.deploy(badges, file('../contracts/badges.js'), { __POOL__: after, __PREVIOUS__: before });
+  chain.deploy(alone, file('../contracts/badges.js'), { __POOL__: after });
+  assert.throws(() => chain.send(who, alone, 'claim', ['0']), /not all lit/);
+  chain.send(who, badges, 'claim', ['0']);
+  assert.deepEqual(chain.view(who, badges, 'badgesOf', [who]), [1, 0, 0, 0, 0]);
 });

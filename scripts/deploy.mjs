@@ -58,17 +58,12 @@ for (const [key, name, symbol] of [['token', 'Test Token', 'TEST'], ['demo', 'De
   await done(`${symbol} init`, await wallet.sendCall({ to: next[key], method: 'init', args: [name, symbol, String(1_000_000n * 10n ** 18n)] }));
   save();
 }
-// A changed pool carries lit nodes over from the one it replaces.
-const poolSource = (previous) => read('pool', { __PREVIOUS__: previous ?? '' });
-const unchanged = saved.pool && (await client.getContractSource(saved.pool)) === poolSource(saved.previousPool);
-if (!unchanged) {
-  next.pool = await deploy('pool', poolSource(saved.pool));
-  if (saved.pool) {
-    next.previousPool = saved.pool;
-    next.oldPools = [...(saved.oldPools ?? []), saved.pool];
-  }
+next.pool = await ensure('pool', saved.pool, read('pool'));
+if (saved.pool && saved.pool !== next.pool) {
+  next.previousPool = saved.pool;
+  next.oldPools = [...(saved.oldPools ?? []), saved.pool];
 }
 save();
-next.badges = await ensure('badges', saved.badges, read('badges', { __POOL__: next.pool }));
+next.badges = await ensure('badges', saved.badges, read('badges', { __POOL__: next.pool, __PREVIOUS__: next.previousPool ?? '' }));
 save();
 console.log('Saved addresses. Add liquidity from the site.');

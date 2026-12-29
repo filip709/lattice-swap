@@ -25,12 +25,12 @@ function setup() {
     chain.send(bob, t, 'approve', [POOL, s(1000n * E18)]);
     chain.send(alice, POOL, 'addLiquidity', [t, s(1000n * E18), '0', FAR], 10n * E18);
   }
-  const progress = (who = bob) => chain.send(who, POOL, 'progress', [who]);
+  const progress = (who = bob) => chain.view(who, POOL, 'progress', [who]);
   const buy = (t = 0) => chain.send(bob, POOL, 'swapAseForToken', [TOKENS[t], '0', FAR], E18 / 100n);
   const sell = () => chain.send(bob, POOL, 'swapTokenForAse', [TOKENS[0], s(E18), '0', FAR]);
   const route = () => chain.send(bob, POOL, 'swapTokenForToken', [TOKENS[0], TOKENS[1], s(E18), '0', FAR]);
   const deposit = (t = 0) => chain.send(bob, POOL, 'addLiquidity', [TOKENS[t], s(100n * E18), '0', FAR], E18 / 10n);
-  const empty = (t = 0) => chain.send(bob, POOL, 'removeLiquidity', [TOKENS[t], chain.send(bob, POOL, 'sharesOf', [TOKENS[t], bob]), '0', '0', FAR]);
+  const empty = (t = 0) => chain.send(bob, POOL, 'removeLiquidity', [TOKENS[t], chain.view(bob, POOL, 'sharesOf', [TOKENS[t], bob]), '0', '0', FAR]);
   const claim = (kind) => chain.send(bob, BADGES, 'claim', [s(kind)]);
   return { chain, progress, buy, sell, route, deposit, empty, claim };
 }
@@ -53,9 +53,9 @@ test('first steps needs a buy, a sale, a routed swap and a second day', () => {
   buy();
   assert.equal(claim(0), '1');
   assert.throws(() => claim(0), /already claimed/);
-  assert.deepEqual(chain.send(bob, BADGES, 'badgesOf', [bob]), [1, 0, 0, 0, 0]);
-  assert.equal(chain.send(bob, BADGES, 'ownerOf', ['1']), bob);
-  assert.match(chain.send(bob, BADGES, 'balanceOf', [bob]), /^1$/);
+  assert.deepEqual(chain.view(bob, BADGES, 'badgesOf', [bob]), [1, 0, 0, 0, 0]);
+  assert.equal(chain.view(bob, BADGES, 'ownerOf', ['1']), bob);
+  assert.match(chain.view(bob, BADGES, 'balanceOf', [bob]), /^1$/);
 });
 
 test('badges have no way to move', () => {

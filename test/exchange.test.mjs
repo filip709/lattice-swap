@@ -24,13 +24,13 @@ function setup() {
   // The Lattice pool for the same token holds funds that must not move.
   chain.send(alice, TOKEN, 'approve', [POOL, s(100n * E18)]);
   chain.send(alice, POOL, 'addLiquidity', [TOKEN, s(100n * E18), '0', FAR], 10n * E18);
-  const tokens = (who) => BigInt(chain.send(bob, TOKEN, 'balanceOf', [who]));
+  const tokens = (who) => BigInt(chain.view(bob, TOKEN, 'balanceOf', [who]));
   const untouched = () => {
     assert.equal(chain.balance(POOL), 10n * E18);
     assert.equal(tokens(POOL), 100n * E18);
   };
   const buy = (minOut = '0') => chain.send(bob, POOL, 'swapOnExchangeAseForToken', [DEX, TOKEN, minOut, FAR], E18);
-  const lit = () => chain.send(bob, POOL, 'progress', [bob]).nodes;
+  const lit = () => chain.view(bob, POOL, 'progress', [bob]).nodes;
   return { chain, tokens, untouched, buy, lit };
 }
 

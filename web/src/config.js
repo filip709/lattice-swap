@@ -9,6 +9,8 @@ export const BRAND = {
 export const RPC = 'https://testnet.asentum.com';
 export const TOKEN = deployment.token;
 export const POOL = deployment.pool;
+// Nodes lit in the pool before this one still show and count.
+export const PREVIOUS_POOL = deployment.previousPool;
 export const BADGES = deployment.badges;
 // Earlier pools. Liquidity left there can still be withdrawn.
 export const OLD_POOLS = deployment.oldPools ?? [];

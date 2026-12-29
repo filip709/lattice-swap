@@ -3,6 +3,9 @@
 // there is no transfer or approve method.
 // The pool address is written into the source when it is deployed.
 const POOL = '__POOL__';
+// The pool before it, or nothing. A node lit there still counts. This contract
+// puts the two together because a read-only call cannot reach another contract.
+const PREVIOUS = '__PREVIOUS__';
 const BADGES = [
   { name: 'First steps', nodes: [0, 1, 2, 3] },
   { name: 'Explorer', nodes: [4, 5, 6, 7] },
@@ -62,7 +65,11 @@ function token(id) {
   claim(kind) {
     assert(msg.value === 0n, 'do not send ASE');
     const k = kindOf(kind);
-    const nodes = E(POOL).progress(msg.sender).nodes;
+    let nodes = E(POOL).progress(msg.sender).nodes;
+    if (PREVIOUS.startsWith('0x')) {
+      const before = E(PREVIOUS).progress(msg.sender).nodes;
+      nodes = nodes.map((lit, i) => lit || before[i]);
+    }
     assert(BADGES[k].nodes.every((i) => nodes[i]), 'nodes are not all lit');
     return mintBadge(String(k), { kind: k, name: BADGES[k].name });
   },

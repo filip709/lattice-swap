@@ -35,7 +35,9 @@ export function createChain() {
       emit: () => {},
       transfer: (to, amount) => payouts.push([to, BigInt(amount)]),
       E: (to, opts = {}) => new Proxy({}, {
-        get: (_, m) => (...a) => invoke(address, to, m, a, opts.value || 0n, [...stack, address]),
+        get: (_, m) => (...a) => readOnly
+          ? (() => { throw new Error('E(): cross-contract calls not available in this context'); })()
+          : invoke(address, to, m, a, opts.value || 0n, [...stack, address]),
       }),
     });
     const api = vm.runInContext(c.source, ctx);
@@ -45,6 +47,7 @@ export function createChain() {
     return result === undefined ? result : JSON.parse(JSON.stringify(result));
   }
 
+  let readOnly = false;
   return {
     deploy(address, file, replace = {}) {
       let source = readFileSync(file, 'utf8');
@@ -55,6 +58,15 @@ export function createChain() {
     fund: (a, amount) => balances.set(a, bal(a) + amount),
     balance: bal,
     advance: (ms) => (now += ms),
+    // a read-only call: like the node's, it cannot reach another contract
+    view(sender, to, method, args = []) {
+      readOnly = true;
+      try {
+        return this.send(sender, to, method, args);
+      } finally {
+        readOnly = false;
+      }
+    },
     // one transaction: everything rolls back if anything throws
     send(sender, to, method, args = [], value = 0n) {
       const savedBalances = new Map(balances);
