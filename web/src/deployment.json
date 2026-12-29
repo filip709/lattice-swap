@@ -1,10 +1,12 @@
 {
   "token": "0xe7c13f7bf961537d1f47311c6ae1d53172f0bd47",
-  "pool": "0xca0f2cf0daeba758ee05eb7cd99dd7880affeea6",
+  "pool": "0x37161cdb5a11536c1690986b28eb14c192de1064",
   "demo": "0x3cedff85712e419ce95f580ebce0381c8cb4098a",
-  "badges": "0x059e87df3ad8480b3a74450e864e3eedbc8a1cd4",
+  "badges": "0xff02ea00d774ccf119478559af3af904ecec8a84",
   "oldPools": [
     "0x5066f3a589f836f73688887e93d844db018baeed",
-    "0x725b34820e7c34e9f90ac50b8de1bc9023f531a5"
-  ]
+    "0x725b34820e7c34e9f90ac50b8de1bc9023f531a5",
+    "0xca0f2cf0daeba758ee05eb7cd99dd7880affeea6"
+  ],
+  "previousPool": "0xca0f2cf0daeba758ee05eb7cd99dd7880affeea6"
 }
